@@ -8,8 +8,6 @@ import Foundation
 public enum PanelWords {
     public static let actionHeading = "Requires action"
     public static let monitoringHeading = "Monitoring"
-    public static let recommended = "Recommended"
-    public static let whyLink = "Why this one?"
     public static let moreLink = "More about this"
     public static let chooseLink = "See the options"
     public static let showAll = "Always show all options"
@@ -23,6 +21,17 @@ public enum PanelWords {
 
     /// UserDefaults key for `showAll`; off to start.
     public static let showAllKey = "showAllOptions"
+
+    /// The heading over the actions, with how many there are.
+    public static func actionHeading(count: Int) -> String { count > 0 ? "\(actionHeading) · \(count)" : actionHeading }
+
+    /// Over the recommended option: a fix, or, where it only tells you more, a step.
+    public static func recommended(_ f: Fix) -> String { f.result > .informs ? "Recommended fix" : "Recommended step" }
+
+    /// The link to the reason: it says there are other options where there are.
+    public static func whyLink(_ card: Card, beside f: Fix) -> String {
+        card.fixes.contains { $0.id != f.id } ? "Why and other options" : "Why this fix?"
+    }
 
     // MARK: - The short line
 

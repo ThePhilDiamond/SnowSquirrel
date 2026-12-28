@@ -312,15 +312,17 @@ struct TriageList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            heading(PanelWords.actionHeading)
-            section {
-                if acting.isEmpty {
+            heading(PanelWords.actionHeading(count: plan.toActOn))
+            if acting.isEmpty {
+                section {
                     empty(PanelWords.emptyAction(opening: watcher.panelSession, firstLooking: watcher.firstLook),
                           watcher.firstLook ? "magnifyingglass" : "checkmark.seal")
-                } else {
-                    ForEach(Array(acting.enumerated()), id: \.element.id) { i, c in
-                        if i > 0 { Divider().padding(.horizontal, 10) }
-                        CardView(live: c, watcher: watcher, style: .action)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(acting) { c in
+                        section { CardView(live: c, watcher: watcher, style: .action) }
+                            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
                     }
                 }
             }
@@ -768,12 +770,22 @@ struct CardView: View {
     var actionForm: some View {
         // red (as bad as its cause gets) or a safety matter: marked in red, and said first to VoiceOver
         let red = live.serious || live.safety
+        let w = PanelWords.watching(live)
         let words = PanelWords.line(live.card)
+        let mark = red ? Ink.alertText : Ink.warnText
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if red { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.alertText).accessibilityHidden(true) }
-                Text(words).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel((red ? "Serious. " : "") + words)
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: red ? "exclamationmark.triangle.fill" : tileSymbol)
+                    .font(.body.weight(.semibold)).foregroundStyle(mark)
+                    .frame(width: 34, height: 34).background(mark.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(w.what).font(.body.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                    if !w.why.isEmpty { Text(w.why).font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel((red ? "Serious. " : "") + words)
+                .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if open { clockMenu }
             }
@@ -783,6 +795,14 @@ struct CardView: View {
         .padding(.horizontal, 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { snapshotOpen() }
+    }
+
+    /// The picture on an action's tile, from what the card is about.
+    var tileSymbol: String {
+        if live.causeKey == "memory" || live.id.hasPrefix("memory-") { return "memorychip" }
+        if live.card.state == .stalled { return "hourglass" }
+        if live.heatCause { return "thermometer.medium" }
+        return "exclamationmark.circle"
     }
 
     /// What stays in sight whatever is folded: why a program looks suspicious, and memory that kept growing.
@@ -832,7 +852,7 @@ struct CardView: View {
             recommendedOption
         }
         if canOpen {
-            let link = task != nil ? PanelWords.whyLink : shown.fixes.isEmpty ? PanelWords.moreLink : PanelWords.chooseLink
+            let link = task.map { PanelWords.whyLink(shown, beside: $0) } ?? (shown.fixes.isEmpty ? PanelWords.moreLink : PanelWords.chooseLink)
             Button { toggle() } label: {
                 HStack(spacing: 4) {
                     Text(link)
@@ -852,7 +872,7 @@ struct CardView: View {
         if let task {
             HStack(spacing: 4) {
                 Image(systemName: "star.fill").accessibilityHidden(true)
-                Text(PanelWords.recommended)
+                Text(PanelWords.recommended(task))
             }
             .font(.caption.weight(.bold)).foregroundStyle(Ink.accentText)
             .accessibilityElement(children: .combine)

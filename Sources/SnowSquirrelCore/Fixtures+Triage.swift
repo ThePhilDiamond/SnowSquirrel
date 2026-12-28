@@ -92,10 +92,27 @@ extension Fixture {
             let c = LiveCard.sample("c", oneClicks[oneClicks.startIndex].1)
             let fresh = Triage.plan([a, b, c], cooled: never, held: ["a", "b", "x"], heldLead: "x")
             review.append(("triage-held-lead", stays.lead?.id == "a" && ids(stays.rows) == "b" && stays.toActOn == 2
-                           && gone.lead == nil && ids(gone.rows) == "b,a" && fresh.lead?.id == "c",
+                           && gone.lead == nil && ids(gone.rows) == "b,a" && fresh.lead == nil && ids(fresh.rows) == "b,a,c",
                            "held a at the top, b red: lead \(stays.lead?.id ?? "none"), rows \(ids(stays.rows)), to act on \(stays.toActOn); "
-                           + "top gone: lead \(gone.lead?.id ?? "none"), rows \(ids(gone.rows)); with c new: lead \(fresh.lead?.id ?? "none")"))
+                           + "top gone: lead \(gone.lead?.id ?? "none"), rows \(ids(gone.rows)); with c new: rows \(ids(fresh.rows))"))
         } else { review.append(("triage-serious-leads", false, "fewer than two samples with a one-click recommendation")) }
+
+        // by impact, not by which can be pressed: a one click never jumps over something worse, a card that slows the
+        // whole Mac comes before a stuck program, and a red card before both
+        if let s = Wording.samples().first(where: { $0.1.recommended?.doer == .coolHead && $0.1.state == .unknown }) {
+            var small = LiveCard.sample("small", s.1)
+            var stuck = scene[3]
+            stuck.card = Card(state: .stalled, headline: stuck.card.headline, explanation: stuck.card.explanation, fixes: stuck.card.fixes)
+            let under = Triage.plan([small, stuck], cooled: never)
+            var everything = small; everything.slowsMac = true
+            let whole = Triage.plan([stuck, everything], cooled: never)
+            var red = stuck; red.serious = true
+            small.slowsMac = true
+            let top = Triage.plan([small, red], cooled: never)
+            review.append(("triage-impact-order", under.lead == nil && ids(under.rows) == "pid-90004,small" && whole.lead?.id == "small"
+                           && ids(whole.rows) == "pid-90004" && ids(top.rows) == "pid-90004,small",
+                           "under: \(under.lead?.id ?? "none") \(ids(under.rows)); whole: \(whole.lead?.id ?? "none") \(ids(whole.rows)); red: \(top.lead?.id ?? "none") \(ids(top.rows))"))
+        } else { review.append(("triage-impact-order", false, "no sample with a one-click recommendation")) }
 
         // a card whose own verdict says something is wrong is to act on, whatever its state ("It probably forgot to
         // stop.", "The battery drains while plugged in."), unless it's trusted; a calm verdict ("This is normal.",

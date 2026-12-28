@@ -69,9 +69,17 @@ public enum Triage {
         return [kind, c.card.names.joined(separator: ","), c.card.state.rawValue].joined(separator: "|")
     }
 
-    /// The layout for these cards, in the order given (the watcher's). The lead is the most serious card to act on whose
-    /// recommendation is one click; the first given wins a tie. With no such card there is no lead, and every card to
-    /// act on is a row.
+    /// How much a card costs the Mac, for the order under Requires action: a red one (serious or a safety matter), then
+    /// one that slows the whole Mac (programs queued for the chip, or memory), then the rest by severity.
+    public static func impact(_ c: LiveCard) -> Int {
+        let red = c.serious || c.safety
+        let everything = c.slowsMac || c.causeKey == "memory" || c.id.hasPrefix("memory-")
+        return (red ? 6 : 0) + (everything ? 3 : 0) + c.severity
+    }
+
+    /// The layout for these cards. Those to act on are ordered by their impact, the watcher's order breaking a tie. The
+    /// first of them is the lead when its recommendation is one click; otherwise there is no lead, and every card to act
+    /// on is a row.
     ///
     /// `held` and `heldLead`: the cards shown at the top or as rows earlier while the panel is open, and the one at the
     /// top. They stay where they are until the panel closes, even once dealt with (Run it cooler pressed, say), so a
@@ -80,10 +88,11 @@ public enum Triage {
     public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: Set<String> = [], heldLead: String? = nil) -> Plan {
         func belongsOnTop(_ c: LiveCard) -> Bool { toActOn(c, cooled: cooled(c)) || held.contains(c.id) }
         let act = cards.enumerated().filter { belongsOnTop($0.element) }
-            .sorted { ($1.element.severity, $0.offset) < ($0.element.severity, $1.offset) }.map(\.element)
+            .sorted { a, b in impact(a.element) == impact(b.element) ? a.offset < b.offset : impact(b.element) < impact(a.element) }.map(\.element)
         // once the card held at the top has gone, a held row stays a row (moving it would lose its note), and the top
         // goes to a card not yet placed, if any
-        let lead = act.first { $0.id == heldLead } ?? act.first { oneClick($0, cooled: cooled($0)) != nil && !held.contains($0.id) }
+        let lead = act.first { $0.id == heldLead }
+            ?? act.first.flatMap { oneClick($0, cooled: cooled($0)) != nil && !held.contains($0.id) ? $0 : nil }
         var groups: [[LiveCard]] = []
         var at: [String: Int] = [:]
         for c in cards where !belongsOnTop(c) {

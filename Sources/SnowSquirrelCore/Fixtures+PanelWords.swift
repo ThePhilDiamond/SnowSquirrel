@@ -103,6 +103,16 @@ extension Fixture {
         review.append(("panel-details", some == ["a", "b", "z"] && none == ["z"] && PanelWords.allShown(["a", "b"], open: some)
                        && !PanelWords.allShown(["a", "b"], open: ["a"]) && !PanelWords.allShown([], open: []), "\(some) \(none)"))
 
+        // the label says fix only of what fixes or helps, and the link says there are other options only where there are
+        var labels: [String] = []
+        for (id, card) in cards {
+            guard let r = card.recommended else { continue }
+            if PanelWords.recommended(r).hasSuffix("fix") != (r.result > .informs) { labels.append("\(id): label") }
+            if PanelWords.whyLink(card, beside: r).contains("other options") != (card.fixes.count > 1) { labels.append("\(id): link") }
+        }
+        review.append(("panel-labels", labels.isEmpty && PanelWords.actionHeading(count: 2) == "Requires action · 2"
+                       && PanelWords.actionHeading(count: 0) == "Requires action", labels.prefix(5).joined(separator: " | ")))
+
         // no next step before a minute is over; a warm Mac says so, and a cool one says that was enough
         func after(_ s: TimeInterval, memory: Bool = false, stuck: Bool = false, eased: Bool = true, warm: Bool = true) -> PanelWords.Check {
             PanelWords.check(since: s, memory: memory, stuck: stuck, eased: eased, warm: warm)
