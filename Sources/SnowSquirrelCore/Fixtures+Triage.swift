@@ -1,7 +1,7 @@
 import Foundation
 
 /// Checks for how the panel lays out its cards (Triage.swift): the one action at the top, the rest to act on as rows,
-/// everything monitored folded into one line with copies of one program together, the header's count, and the
+/// everything monitored, with copies of one program together, the header's count, and the
 /// bar back to the cards.
 extension Fixture {
     /// No cards of its own: it lays out the others.
@@ -227,9 +227,9 @@ extension Fixture {
         review.append(("triage-nearly-done", nearlyOK && limitedOK,
                        "warm job ending in 9, 11 minutes, ended 9, 11 minutes ago: adds heat \(nearly.map { String($0.adds) }.joined(separator: ", ")); no estimate \(noEstimate.adds); limited and still hot near its estimate adds heat \(limitedOK); verdicts \(nearly.map { $0.card.template.map { String(describing: $0.verdict) } ?? "none" }.joined(separator: " | "))"))
 
-        // the words: the header's count and the folded line
-        let words = [Triage.count(1), Triage.count(3), Triage.monitoringLine(1), Triage.monitoringLine(2)].compactMap { $0 }
-        review.append(("triage-words", words == ["1 to act on", "3 to act on", "Monitoring 1 thing", "Monitoring 2 things"]
+        // the words: the header's count
+        let words = [Triage.count(1), Triage.count(3)].compactMap { $0 }
+        review.append(("triage-words", words == ["1 to act on", "3 to act on"]
                        && Triage.count(0) == nil && Triage.bar(Triage.plan([], cooled: never), cooled: never) == nil, words.joined(separator: " | ")))
         return review
     }

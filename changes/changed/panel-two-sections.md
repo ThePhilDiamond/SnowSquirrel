@@ -1,0 +1,1 @@
+- The panel has two sections, Requires action and Monitoring. Each card is a short line with its recommended option, "Why this one?" says why and when another is better, and a new setting, Always show all options, lists the rest.

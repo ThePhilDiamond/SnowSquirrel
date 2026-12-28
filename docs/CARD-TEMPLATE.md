@@ -2,6 +2,8 @@
 
 Every card fills the same slots, and the code writes the sentences from them (Sources/SnowSquirrelCore/CardTemplate.swift). The selftest's card-template check fails any sample card that isn't written this way. This page is the rulebook; docs/BRAND.md has the short version.
 
+This page is about an opened card. What shows before it is opened, a short line and the recommended option, is in docs/BRAND.md, The panel.
+
 ## Who it's for
 
 A card should read right the first time for someone who isn't technical, and for someone who learned English as a second language. So the English is simple and literal:

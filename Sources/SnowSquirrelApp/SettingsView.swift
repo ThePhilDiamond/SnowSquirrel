@@ -17,6 +17,7 @@ struct SettingsView: View {
     @AppStorage("iconStyle") private var iconStyle = "badge"
     @AppStorage(RunningStrip.gaugesKey) private var gauges = false
     @AppStorage(Verbose.key) private var verbose = false
+    @AppStorage(PanelWords.showAllKey) private var showAll = false
     @AppStorage(AppearanceChoice.key) private var appearance = AppearanceChoice.system.rawValue
     @State private var login = LoginItem.on
     @State private var automatic = Updater.shared.automatic
@@ -123,6 +124,9 @@ struct SettingsView: View {
                             Divider()
                             // off to start: for power users, who want the figures and sources on the card itself
                             SettingSwitch(title: "Verbose mode", detail: "Key figures on cards and on This Mac.", on: $verbose)
+                            Divider()
+                            // off to start, so a card asks no choosing of anyone who doesn't want it
+                            SettingSwitch(title: PanelWords.showAll, detail: PanelWords.showAllDetail, on: $showAll)
                         }
                     }
                     .tabPane(shown: open == .look)

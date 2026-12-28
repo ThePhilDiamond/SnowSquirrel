@@ -62,6 +62,19 @@ Every animation follows [ANIMATION.md](ANIMATION.md): status motion (a test runn
 - Figures as numerals, rounded, with "about" for an estimate (a "~" only where space is tight and the text isn't a sentence: Nerdy stuff, the dials, the menu bar); times written as 2:30pm.
 - A wording change stays only if the card ends up shorter or clearer, read card by card (25 and 26 November 2026).
 
+## The panel
+
+The middle of the panel has two sections, both always there: **Requires action** and **Monitoring** (28 December 2026). A person with nothing to do reads almost nothing.
+
+- A card under Requires action is one short line ("Google Chrome tab: more than usual"), a Recommended mark, its recommended option with what it costs, and "Why this one?". The headline, the explanation, the comparison with other options, Nerdy stuff, and the memory and storage definition are behind that link.
+- "Why this one?" says why, and names the case where another option is better. "Always show all options" (off to start, there and in Settings) lists every other option with why it is not the recommendation.
+- A card in Monitoring is one line: what it is, and in a word or two how it is.
+- An empty section says so in a friendly line, another at each opening, and never gives good news before the first look is over.
+- A minute after Snow Squirrel does something for a card, the card says whether it helped, and offers the next step only if the problem is still there.
+- A short line is not a full sentence; full sentences stay the rule inside an opened card. What an option loses is never left out before it is pressed.
+
+The words are in Sources/SnowSquirrelCore/PanelWords.swift, checked by the selftest.
+
 ## Card template
 
 Every card fills the same slots, whatever it's about (adopted 26 November 2026). The code writes the sentences from the slots (Sources/SnowSquirrelCore/CardTemplate.swift), so no card takes a shape of its own, and the selftest checks every card made from it against these rules (card-template). Each slot's grammar, the verdicts, and the word list, with their sources, are in docs/CARD-TEMPLATE.md.

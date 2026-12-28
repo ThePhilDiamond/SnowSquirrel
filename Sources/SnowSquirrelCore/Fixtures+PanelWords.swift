@@ -1,0 +1,117 @@
+import Foundation
+
+/// Checks for the panel's few words (PanelWords.swift): the short line, the cost under the recommended option, why it is
+/// recommended, the reason beside each other option, the empty sections, and what is said after a press. Each runs on
+/// every sample card, so a new card is checked too.
+extension Fixture {
+    static func panelWordsSamples(_ now: Date) -> [(String, Card)] { [] }
+
+    static func panelWordsChecks(_ now: Date) -> [(String, Bool, String)] {
+        var review: [(String, Bool, String)] = []
+        let cards = Wording.samples(now: now)
+
+        // the short line: never empty, at most 14 words for a card written from the template
+        let long = cards.filter { $0.1.template?.verdict != nil }
+            .filter { let l = PanelWords.line($0.1); return l.isEmpty || l.split(separator: " ").count > 14 }
+        review.append(("panel-short-line", long.isEmpty, long.map { "\($0.0): \(PanelWords.line($0.1))" }.joined(separator: " | ")))
+
+        // a loss is never left out before a press: a Caution option keeps its whole consequence under the button and in
+        // the full list
+        var lost: [String] = []
+        for (id, card) in cards {
+            for f in card.fixes where f.caution {
+                if PanelWords.cost(f) != f.consequence { lost.append("\(id) cost: \(f.title)") }
+                if !f.recommended, card.recommended != nil, f.doer == .coolHead, !PanelWords.beside(f, in: card).hasSuffix(f.consequence) {
+                    lost.append("\(id) beside: \(f.title)")
+                }
+            }
+        }
+        review.append(("panel-loss-kept", lost.isEmpty, lost.prefix(5).joined(separator: " | ")))
+
+        // "Nothing is lost" is only said of what slows work down, or of an option whose own words say so
+        let claimed = cards.flatMap { id, card in card.fixes.filter { f in
+            PanelWords.cost(f).hasPrefix("Nothing is lost") && !PanelWords.slows(f) && !f.consequence.hasPrefix("Nothing is lost")
+        }.map { "\(id): \($0.title)" } }
+        review.append(("panel-nothing-lost", claimed.isEmpty, claimed.prefix(5).joined(separator: " | ")))
+
+        // "does more" is said only where an option does more, and a better case is only a quit that does more
+        var wrong: [String] = []
+        for (id, card) in cards {
+            guard let r = card.recommended else {
+                if !PanelWords.why(card).isEmpty || PanelWords.better(card) != nil { wrong.append("\(id): words with no recommendation") }
+                continue
+            }
+            if PanelWords.why(card).contains("more"), !PanelWords.why(card).contains("do not do more"),
+               !card.fixes.contains(where: { $0.id != r.id && $0.result > r.result }) { wrong.append("\(id): why says more") }
+            if let b = PanelWords.better(card), !(b.fix.result > r.result && b.fix.id != r.id) { wrong.append("\(id): better is not") }
+            for f in card.fixes where f.id != r.id && PanelWords.beside(f, in: card).hasPrefix("Does more") && !(f.result > r.result) {
+                wrong.append("\(id): \(f.title) does not do more")
+            }
+        }
+        review.append(("panel-why-true", wrong.isEmpty, wrong.prefix(5).joined(separator: " | ")))
+
+        // the drafted case: a busy Chrome tab slows, and quitting Chrome is better for someone done with it
+        if let chrome = cards.first(where: { $0.0 == "chrome-tab" })?.1, let r = chrome.recommended {
+            let got = [PanelWords.line(chrome), PanelWords.cost(r), PanelWords.better(chrome)?.words ?? "none"]
+            review.append(("panel-chrome-tab", got == ["Google Chrome tab: more than usual", "Nothing is lost, and you can undo it.",
+                                                      "Done with Google Chrome? Then this is better:"], got.joined(separator: " | ")))
+        } else {
+            review.append(("panel-chrome-tab", false, "no chrome-tab sample with a recommendation"))
+        }
+
+        // another line at each opening, and no good news during the first look
+        let openings = (0..<6).map { PanelWords.emptyAction(opening: $0, firstLooking: false) }
+        review.append(("panel-empty", Set(openings).count == openings.count
+                       && PanelWords.emptyAction(opening: 3, firstLooking: true) == PanelWords.firstLook
+                       && PanelWords.emptyWatch(opening: 0, firstLooking: true, acting: false) == PanelWords.firstLook
+                       && PanelWords.emptyWatch(opening: 1, firstLooking: false, acting: true) == "Nothing else to watch.",
+                       openings.joined(separator: " | ")))
+
+        // Monitoring says what and why from the card's facts, and only the state where something is wrong
+        func watched(_ card: Card, cause: String? = nil) -> String {
+            var c = LiveCard(id: "w", pid: nil, card: card, details: [])
+            if let cause { c.causeKey = cause }
+            let w = PanelWords.watching(c)
+            return w.why.isEmpty ? w.what : "\(w.what): \(w.why)"
+        }
+        func made(_ subject: String, _ reading: CardTemplate.Reading?, _ verdict: CardTemplate.Verdict) -> Card {
+            Card(state: .working, CardTemplate(subject, reading, verdict), fixes: [])
+        }
+        let lines = [
+            watched(made("Spotlight", .words("is preparing your files for search"), .normal)),
+            watched(made("Spotlight", .words("is preparing your files for search"), .normalAfterUpdate)),
+            watched(made("Spotlight", .words("is preparing your files for search"), .longerThanUsual)),
+            watched(made("Photos", .working, .waitAFewMinutes)),
+            watched(made("Photos", .working, .notBusyNow)),
+            watched(made("Docker", nil, .normal)),
+            watched(made("swift-frontend", .working, .normal)),
+            watched(made("Python", .coresNow(1), .normal)),
+            watched(Card(state: .working, headline: "Test tools crashed 48 times in the last day. That is expected.", explanation: "", fixes: [])),
+            watched(made("Google Chrome", .words("uses the most, 5.1 GB"), .lowOnMemory)),
+            watched(made("macOS", .words("is probably preparing an update"), .normal), cause: "storage-update"),
+        ]
+        review.append(("panel-watching", lines == [
+            "Spotlight: preparing your files for search", "Spotlight: preparing your files for search after an update",
+            "Spotlight: longer than usual", "Photos: working, checking", "Photos: not busy now", "Docker: normal",
+            "swift-frontend: working, which is normal", "Python: working hard, which is normal", "Test tools crashed 48 times in the last day",
+            "Memory almost full: Google Chrome uses the most", "Storage falling: probably macOS preparing an update",
+        ], lines.joined(separator: " | ")))
+
+        // one press opens every line, the next closes them, and a line outside Monitoring is left as it was
+        let some = PanelWords.pressed(["a", "b"], open: ["a", "z"])
+        let none = PanelWords.pressed(["a", "b"], open: some)
+        review.append(("panel-details", some == ["a", "b", "z"] && none == ["z"] && PanelWords.allShown(["a", "b"], open: some)
+                       && !PanelWords.allShown(["a", "b"], open: ["a"]) && !PanelWords.allShown([], open: []), "\(some) \(none)"))
+
+        // no next step before a minute is over; a warm Mac says so, and a cool one says that was enough
+        func after(_ s: TimeInterval, memory: Bool = false, stuck: Bool = false, eased: Bool = true, warm: Bool = true) -> PanelWords.Check {
+            PanelWords.check(since: s, memory: memory, stuck: stuck, eased: eased, warm: warm)
+        }
+        review.append(("panel-after-press", after(0) == .checking && after(59) == .checking && after(60) == .still("Your Mac is still warm.")
+                       && after(60, warm: false) == .enough("Your Mac is not warm now.")
+                       && after(60, memory: true, warm: false) == .still("Memory is still almost full.")
+                       && after(60, stuck: true, warm: false) == .still("It is still stuck.")
+                       && after(60, eased: false, warm: false) == .still("It is still here."), "\(after(60))"))
+        return review
+    }
+}

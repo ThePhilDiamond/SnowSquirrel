@@ -77,7 +77,7 @@ struct PanelView: View {
             if lakeShown {
                 LakeView(firstLook: watcher.firstLook, detail: watcher.firstLook ? LakeRule.firstLookDetail(judging: watcher.firstLookJudging) : nil)
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                if !emptyMiddle { Divider() }
+                Divider()
             }
             // scrolls once it is taller than the limit
             ScrollView {
@@ -93,8 +93,9 @@ struct PanelView: View {
                     ForEach(watcher.notices, id: \.self) { n in
                         Label(n, systemImage: "hare").font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                     }
-                    // everything Snow Squirrel is holding back, one line each, then a line before the cards
-                    if !FrozenItem.all(watcher).isEmpty {
+                    // everything Snow Squirrel is holding back sits under the cards (below), except beside a tool, or with
+                    // syncing due to resume, which is something to do
+                    if managedOnTop && !FrozenItem.all(watcher).isEmpty {
                         FrozenList(watcher: watcher)
                         Divider()
                     }
@@ -114,26 +115,16 @@ struct PanelView: View {
                         if let unit = CleanerPage.unit { unit.cleanerPage(close: { tools.cleaner = false }) } else { CleanerProNote(close: { tools.cleaner = false }) }
                     } else if watcher.showReport {
                         ProblemView(watcher: watcher)
-                    } else if !watcher.firstLook && shownCards.isEmpty && !watcher.syncPauses.contains(where: { $0.until <= Date() }) {
-                        // memory cleared while its card was open here: said in place of "Nothing needs a look."
-                        if batteryCardsOff { BatteryCardsOffNote(watcher: watcher) }
-                        if let m = memoryCleared { MemoryClearedLine(cleared: m) }
-                        // the lake says it; with the lake turned off, these words do
-                        else if !lakeShown, !batteryCardsOff { Text("Nothing needs a look.").foregroundStyle(Ink.muted) }
-                        tidyCard
                     } else {
-                        // with other cards still showing, the line sits above them (not during the first look)
+                        // memory cleared while its card was open here
                         if !watcher.firstLook, let m = memoryCleared { MemoryClearedLine(cleared: m) }
                         if batteryCardsOff { BatteryCardsOffNote(watcher: watcher) }
-                        // what to do first, then the rest to act on, then what's being monitored (see Triage); in
-                        // one place for the first look and after, so the cards keep what a press did as the first
-                        // look ends
+                        // what requires action, then what's monitored (see Triage); in one place for the first look and
+                        // after, so the cards keep what a press did as the first look ends
                         TriageList(plan: plan, watcher: watcher)
                         // the monthly tidy-up, under the cards and never counted with them: nothing on it is urgent
                         tidyCard
-                        TermsFooter(cards: shownCards.map(\.card))
-                        // what's already known shows at once (tight memory, say), with the first look under it
-                        if watcher.firstLook && !lakeShown { FirstLookView(judging: watcher.firstLookJudging) }
+                        if !managedOnTop && !FrozenItem.all(watcher).isEmpty { FrozenList(watcher: watcher) }
                     }
                 }
                 .padding(16)
@@ -144,15 +135,14 @@ struct PanelView: View {
                 .id(watcher.panelSession)          // rebuilt after each close, so everything starts collapsed
                 .background(GeometryReader { g in Color.clear.preference(key: MiddleHeight.self, value: g.size.height) })
             }
-            .frame(height: emptyMiddle ? 0 : min(max(middleHeight, 40), PanelView.maxMiddle))
+            .frame(height: min(max(middleHeight, 40), PanelView.maxMiddle))
             // a scroll bar only while the middle scrolls: as Nerdy stuff or a card closes, what's inside is taller than
             // the middle until the animation ends, and macOS showed a scroll bar for that moment, which with scroll bars
             // that take room narrowed the cards and rewrapped their text, then widened them again
             .scrollIndicators(middleHeight > PanelView.maxMiddle ? .automatic : .never)
             .onPreferenceChange(MiddleHeight.self) { middleHeight = $0 }
-            // with nothing else open, Managed by Snow Squirrel is: each time the panel opens, and when the last tool closes
-            .onChange(of: watcher.panelSession) { PanelFocus.shared.open = PanelFocus.onHold }
-            .onChange(of: toolOpen) { if !toolOpen { PanelFocus.shared.openSection() } }
+            // everything starts folded each time the panel opens
+            .onChange(of: watcher.panelSession) { PanelFocus.shared.open = nil; PanelFocus.shared.lines = [] }
             Divider()
             // fixed at the bottom
             VStack(alignment: .leading, spacing: 10) {
@@ -189,7 +179,9 @@ struct PanelView: View {
     /// The cards laid out: the action at the top, the rest to act on, and what's being monitored (see Triage).
     var plan: Triage.Plan {
         let held = PanelFocus.shared.held(in: watcher.panelSession)
-        return Triage.plan(shownCards, cooled: watcher.isCooled, held: held.ids, heldLead: held.lead)
+        // a card pressed lately keeps its place under Requires action until it's seen to have worked (see AfterPress)
+        return Triage.plan(shownCards, cooled: watcher.isCooled, held: held.ids.union(AfterPress.shared.holding(shownCards, watcher: watcher)),
+                           heldLead: held.lead)
     }
 
     /// With a tool open and something to act on, the bar back to the cards, saying what's there: the action at the
@@ -204,13 +196,8 @@ struct PanelView: View {
     /// The lake shows while its setting is on, nothing needs a look (the top row is green, or has no color during the first
     /// look), and no tool or page fills the middle.
     var lakeShown: Bool { LakeRule.shows(enabled: whimsy, calm: level == .good, toolOpen: toolOpen) }
-    /// With the lake showing and nothing at all under it, the middle closes, so no empty space sits between the lake and the
-    /// tools.
-    var emptyMiddle: Bool {
-        lakeShown && shownCards.isEmpty && tidy == nil && FrozenItem.all(watcher).isEmpty && watcher.notices.isEmpty && memoryCleared == nil
-            && !watcher.syncPauses.contains(where: { $0.until <= Date() }) && whatsNew == nil && !batteryCardsOff
-            && !showsWelcome && !askWhimsy && !Updater.shared.phase.showsBanner
-    }
+    /// Managed by Snow Squirrel goes above the middle only beside a tool, or while syncing is due to resume.
+    var managedOnTop: Bool { toolOpen || watcher.syncPauses.contains { $0.until <= Date() } }
     /// The monthly tidy-up under the cards (RuleTidy), with what a press on it did this session; nil when there's
     /// nothing to offer or say. Not during the first look, nor in a screenshot limited to some cards, which never shows
     /// this Mac's rules: COOLHEAD_SNAPSHOT_TIDY=1 shows a made-up one (=open with See all rules open, =tidied as after
@@ -311,114 +298,129 @@ struct PanelView: View {
 
 }
 
-/// Under the cards while Snow Squirrel takes its first look after launch (see Watcher.firstLook), with the lake turned off:
-/// what it's doing and how long; with the lake on, the lake says it. `judging`: programs busy since the first reading,
-/// checked for a minute.
-struct FirstLookView: View {
-    var judging = 0
-    var body: some View {
-        VStack(spacing: 6) {
-            Text(LakeRule.caption(firstLook: true)).font(.body.weight(.medium))
-            Text(LakeRule.firstLookDetail(judging: judging))
-                .font(.callout).foregroundStyle(Ink.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The cards laid out so the first thing seen is what to do (Triage.Plan): the action at the top, the one click that
-/// helps most now; under it anything else to act on, one row each, verb first, opening to its card; then everything
-/// monitored, folded into one line that opens to a line each.
+/// The two sections, both always there (docs/BRAND.md, The panel): Requires action, each card as a short line and its
+/// recommended option; and Monitoring, a line each. An empty one says so in a friendly line.
 struct TriageList: View {
     let plan: Triage.Plan
     let watcher: Watcher
-    /// Monitoring, opened; screenshots open it (COOLHEAD_SNAPSHOT_OPEN=expected). Folded again each time the
-    /// panel opens, as the cards are.
-    @State private var expectedOpen = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_OPEN"] == "expected"
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ObservedObject private var focus = PanelFocus.shared
+
+    var acting: [LiveCard] { [plan.lead].compactMap { $0 } + plan.rows }
+    /// The lines in Monitoring, by the card that stands for each.
+    var watched: [String] { plan.expected.compactMap { $0.first?.id } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // keyed by the card, so another card taking the top never inherits this one's note, presses, or dialog
-            if let lead = plan.lead { CardView(live: lead, watcher: watcher, style: .lead).id(lead.id) }
-            if !plan.rows.isEmpty { rows }
-            if !plan.expected.isEmpty { expected }
+        VStack(alignment: .leading, spacing: 8) {
+            heading(PanelWords.actionHeading)
+            section {
+                if acting.isEmpty {
+                    empty(PanelWords.emptyAction(opening: watcher.panelSession, firstLooking: watcher.firstLook),
+                          watcher.firstLook ? "magnifyingglass" : "checkmark.seal")
+                } else {
+                    ForEach(Array(acting.enumerated()), id: \.element.id) { i, c in
+                        if i > 0 { Divider().padding(.horizontal, 10) }
+                        CardView(live: c, watcher: watcher, style: .action)
+                    }
+                }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                heading(PanelWords.monitoringHeading)
+                Spacer(minLength: 8)
+                if !watched.isEmpty { detailsButton }
+            }
+            .padding(.top, 8)
+            section {
+                if plan.expected.isEmpty {
+                    empty(PanelWords.emptyWatch(opening: watcher.panelSession, firstLooking: watcher.firstLook, acting: !acting.isEmpty), "eye")
+                } else {
+                    // each program's first card stands for its copies, keyed by that card: if it ends, the next copy's
+                    // line starts afresh (closed), rather than inherit another process's presses
+                    ForEach(Array(plan.expected.compactMap { g in g.first.map { (first: $0, group: g) } }.enumerated()), id: \.element.first.id) { i, g in
+                        if i > 0 { Divider().padding(.horizontal, 10) }
+                        CardView(live: g.first, watcher: watcher, style: .quiet, copies: g.group.count)
+                    }
+                }
+            }
         }
-        // what's at the top and in the rows keeps its place until the panel closes (see PanelFocus.held)
+        // what's under Requires action keeps its place until the panel closes (see PanelFocus.held)
         .onAppear { hold() }
         .onChange(of: placed) { hold() }
         .onChange(of: present) { hold() }
     }
 
-    /// The cards at the top and in the rows, the top one first; and every card shown.
-    var placed: [String] { [plan.lead?.id].compactMap { $0 } + plan.rows.map(\.id) }
-    var present: Set<String> { Set(placed + plan.expected.flatMap { $0.map(\.id) }) }
-    func hold() { PanelFocus.shared.hold(lead: plan.lead?.id, rows: plan.rows.map(\.id), present: present, in: watcher.panelSession) }
-
-    /// Anything else to act on. "No rush" beside the heading only while none of it is red, which can't wait; with one
-    /// red, the heading says how many are serious instead, in words as well as by the rows' red marks.
-    var rows: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
-        let redCount = plan.rows.filter { $0.serious || $0.safety }.count
-        let red = redCount > 0
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 5) {
-                Image(systemName: "list.bullet").accessibilityHidden(true)
-                Text(plan.lead == nil ? "TO DO" : "ALSO WORTH DOING").fontWeight(.bold).tracking(0.5)
-                if red { Text(redCount == 1 ? "1 is serious" : "\(redCount) are serious").foregroundStyle(Ink.alertText) }
-                else if plan.lead != nil { Text("no rush").foregroundStyle(Ink.muted) }
+    /// One press shows what is behind every line in Monitoring, and another puts it away.
+    var detailsButton: some View {
+        let all = PanelWords.allShown(watched, open: focus.lines)
+        return Button { focus.pressDetails(watched) } label: {
+            HStack(spacing: 4) {
+                Text(all ? PanelWords.hideDetails : PanelWords.showDetails)
+                Image(systemName: all ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
             }
-            .font(.caption).foregroundStyle(Ink.text)
-            .padding(.horizontal, 10).padding(.top, 9)
-            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-            ForEach(Array(plan.rows.enumerated()), id: \.element.id) { i, c in
-                if i > 0 { Divider().padding(.horizontal, 10) }
-                CardView(live: c, watcher: watcher, style: .row)
-            }
+            .font(.callout.weight(.semibold)).foregroundStyle(Ink.accentText)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.card, in: shape)
-        .overlay(shape.strokeBorder(Ink.edge, lineWidth: 1))
+        .buttonStyle(.plain)
     }
 
-    /// Everything monitored: one line, counting programs (copies of one program are one), that opens to a
-    /// line each.
-    var expected: some View {
+    func heading(_ words: String) -> some View {
+        Text(words.uppercased()).font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Ink.muted)
+            .accessibilityLabel(words).accessibilityAddTraits(.isHeader)
+    }
+
+    func section<V: View>(@ViewBuilder _ content: () -> V) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12)
-        return VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { expectedOpen.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "eye").accessibilityHidden(true)
-                    Text(Triage.monitoringLine(plan.expected.count))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(expectedOpen ? 90 : 0))
-                        .accessibilityHidden(true)
-                }
-                .font(.callout).foregroundStyle(Ink.muted)
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(expectedOpen ? "Open" : "Closed")
-            if expectedOpen {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Triage.monitoringNote)
-                        .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    // each program's first card stands for its copies, keyed by that card: if it ends, the next copy's
-                    // line starts afresh (closed), rather than inherit another process's presses
-                    ForEach(plan.expected.compactMap { g in g.first.map { (first: $0, group: g) } }, id: \.first.id) { g in
-                        CardView(live: g.first, watcher: watcher, style: .quiet, copies: Triage.copies(g.group))
-                    }
-                }
-                .padding([.horizontal, .bottom], 10)
-            }
+        return VStack(alignment: .leading, spacing: 0, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.card, in: shape)
+            .overlay(shape.strokeBorder(Ink.edge, lineWidth: 1))
+    }
+
+    func empty(_ words: String, _ symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(Ink.goodText).accessibilityHidden(true)
+            Text(words).font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: shape)
-        .overlay(shape.strokeBorder(Ink.edge, lineWidth: 1))
+        .padding(.horizontal, 10).padding(.vertical, 10)
+    }
+
+    /// The cards under Requires action, the first one first; and every card shown.
+    var placed: [String] { acting.map(\.id) }
+    var present: Set<String> { Set(placed + plan.expected.flatMap { $0.map(\.id) }) }
+    func hold() { PanelFocus.shared.hold(lead: plan.lead?.id, rows: plan.rows.map(\.id), present: present, in: watcher.panelSession) }
+}
+
+/// Presses that worked, kept while Snow Squirrel runs, so that a minute later the card can say whether it helped and
+/// offer the next step (PanelWords.check), even with the panel closed and opened in between.
+@MainActor final class AfterPress {
+    static let shared = AfterPress()
+    struct Record { var at: Date; var done: Set<String>; var note: String }
+    private var records: [String: Record] = [:]
+
+    func record(_ id: String) -> Record? {
+        guard let r = records[id], Date().timeIntervalSince(r.at) < PanelWords.remember else { records[id] = nil; return nil }
+        return r
+    }
+    func add(_ id: String, done: String, note: String, at: Date = Date()) {
+        records[id] = Record(at: at, done: (record(id)?.done ?? []).union([done]), note: note)
+    }
+    func forget(_ id: String) { records[id] = nil }
+
+    static func check(_ c: LiveCard, _ r: Record, warm: Bool) -> PanelWords.Check {
+        let slowed = c.card.fixes.contains { PanelWords.slows($0) && r.done.contains($0.doneKey) }
+        return PanelWords.check(since: Date().timeIntervalSince(r.at), memory: c.causeKey == "memory",
+                                stuck: c.card.state == .stalled, eased: slowed || c.heatCause, warm: warm)
+    }
+    static func warm(_ watcher: Watcher) -> Bool {
+        HardwarePage.heatTitle(thermal: RunningStrip.snapshotThermal ?? watcher.mac.thermal, partHeat: watcher.partHeat) != nil
+    }
+    /// The cards still waiting to be checked, or checked and still a problem.
+    func holding(_ cards: [LiveCard], watcher: Watcher) -> Set<String> {
+        Set(cards.filter { c in
+            guard let r = record(c.id) else { return false }
+            if case .enough = AfterPress.check(c, r, warm: AfterPress.warm(watcher)) { return false }
+            return true
+        }.map(\.id))
     }
 }
 
@@ -440,14 +442,24 @@ struct GroupHeading: View {
 /// rarely needs to scroll.
 final class PanelFocus: ObservableObject {
     static let shared = PanelFocus()
-    /// The open card's id, or `onHold`; nil when everything is closed. Managed by Snow Squirrel starts open, and opens
-    /// again whenever nothing else is: each time the panel opens, and when the last tool or Settings closes, since that
-    /// saves a click and shows more with nothing else using the room. Folding a card doesn't open it, so the cards
-    /// don't move from under the pointer just after a click. Screenshots that open the first card
-    /// (COOLHEAD_SNAPSHOT_OPEN) start with it folded, unless COOLHEAD_SNAPSHOT_ONHOLD_OPEN is set.
-    @Published var open: String? = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_ONHOLD_OPEN"] != nil
-        || !PanelFocus.snapshotCard ? PanelFocus.onHold : nil
+    /// The open card's id, or `onHold` (Managed by Snow Squirrel); nil when everything is closed, as each opening starts.
+    @Published var open: String? = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_ONHOLD_OPEN"] != nil ? PanelFocus.onHold : nil
     static let onHold = "on-hold"
+    /// The Monitoring lines showing their details, by card id; none as each opening starts.
+    @Published var lines: Set<String> = []
+    /// The one control over Monitoring (PanelWords.pressed). Putting the details away also closes a line's full card.
+    func pressDetails(_ ids: [String]) {
+        withAnimation(.easeOut(duration: 0.15)) {
+            lines = PanelWords.pressed(ids, open: lines)
+            if let o = open, ids.contains(o), !lines.contains(o) { open = nil }
+        }
+    }
+    /// A click on one line.
+    func toggleLine(_ id: String) {
+        withAnimation(.easeOut(duration: 0.15)) {
+            if lines.remove(id) == nil { lines.insert(id) } else if open == id { open = nil }
+        }
+    }
     /// Counts the panel's openings, so the frost is drawn fresh each time it opens.
     @Published var opened = 0
     /// Whether the panel is on screen: the lake, the drawings, the test ring, and the dials' readings run only while it is,
@@ -455,8 +467,6 @@ final class PanelFocus: ObservableObject {
     @Published var visible = false
     /// Screenshots open the first card (COOLHEAD_SNAPSHOT_OPEN), unless Managed by Snow Squirrel is shown open.
     static let snapshotCard = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_OPEN"] != nil
-    /// Screenshots open the option groups too (COOLHEAD_SNAPSHOT_GROUPS=one-click or you).
-    static let snapshotGroup = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_GROUPS"]
     /// The cards shown at the top or as rows while the panel is open (one `Watcher.panelSession`), and the one at the
     /// top: they keep their places until it closes (see Triage.plan's `held`). Recorded by TriageList as it shows them;
     /// read when the panel lays out its cards; belonging to one session, so a new session starts with none, whichever
@@ -478,17 +488,14 @@ final class PanelFocus: ObservableObject {
     /// under the action at the top, or the first line in Monitoring (which the screenshot opens too).
     static func snapshotOpens(_ s: CardView.Style) -> Bool {
         switch ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_OPEN"] {
-        case "row": return s == .row
         case "expected": return s == .quiet
+        case "details": return false
         default: return true
         }
     }
     func toggle(_ id: String) { withAnimation(.easeOut(duration: 0.15)) { open = open == id ? nil : id } }
-    /// A tool opening folds Managed by Snow Squirrel, and opening the section closes the tool, as one tool closes another,
-    /// so the section and a tool are never open at once.
+    /// A tool opening folds Managed by Snow Squirrel, so the section and a tool are never open at once.
     func foldSection() { if open == PanelFocus.onHold { open = nil } }
-    /// Opens Managed by Snow Squirrel if nothing else is open: a card left open while a tool was shown stays open.
-    func openSection() { if open == nil { withAnimation(.easeOut(duration: 0.15)) { open = PanelFocus.onHold } } }
 }
 
 /// What's typed in Report a problem, and what's picked, kept while the form closes, the panel closes, or another tool
@@ -573,15 +580,15 @@ struct CardView: View {
     let watcher: Watcher
     /// How it's drawn: as the action at the top, as a row, or as a line in Monitoring (see `Style`).
     let style: Style
-    /// In Monitoring, for a card standing for several copies of one program (Triage.copies).
-    var copies: String? = nil
-    /// A row opened past its face to the whole card (Show more info and options); folded again when the row closes.
-    @State private var more = false
+    /// In Monitoring, how many copies of one program the card stands for.
+    var copies = 1
+    /// Always show all options (off to start).
+    @AppStorage(PanelWords.showAllKey) private var showAll = false
+    /// Bumped when a press is old enough to check.
+    @State private var tick = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var focus = PanelFocus.shared
     var open: Bool { focus.open == live.id }
-    /// The option group that's open, one at a time; the recommendation is always shown.
-    @State private var shownGroup: Fix.Doer? = PanelFocus.snapshotGroup.map { $0 == "you" ? .you : .coolHead }
     @State private var facts = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_FACTS"] != nil  // screenshots show it open
     @AppStorage(Verbose.key) private var verboseSetting = false
     var verbose: Bool { Verbose.isOnOrSnapshot(verboseSetting) }
@@ -623,6 +630,11 @@ struct CardView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             if pending { settle(key, after: 1); return }
             guard acted, !noteFailed, pressedKey == key else { return }
+            // what Snow Squirrel did itself is checked a minute on; a task of yours takes as long as you do
+            if style == .action, live.card.fixes.first(where: { $0.doneKey == key })?.doer == .coolHead {
+                AfterPress.shared.add(live.id, done: key, note: note ?? "")
+                tick += 1
+            }
             withAnimation(.easeOut(duration: 0.25)) { done.insert(key); acted = false }
         }
     }
@@ -630,20 +642,14 @@ struct CardView: View {
     var shown: Card { live.card.updatedAfter(done) }
     @State private var sharing = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_SHARE"] != nil  // screenshots
 
-    /// The options in two groups: what Snow Squirrel does in one click, then what you do, with Snow Squirrel taking you there
-    /// or showing the steps; one click comes first, since it's the least effort, unless the recommendation is a task
-    /// (no option in one click helps), whose group then comes first so the recommendation is the first option. Each
-    /// group keeps the card's order: the recommendation, then what does most about the problem.
-    var groups: [(Fix.Doer, [Fix])] {
-        let first = shown.recommended?.doer ?? .coolHead
-        return [first, first == .coolHead ? .you : .coolHead].compactMap { d in
-            let fs = shown.fixes.filter { $0.doer == d }
-            return fs.isEmpty ? nil : (d, fs)
-        }
-    }
-
     var body: some View {
-        content.onAppear { presetEveryTime() }
+        content.onAppear { presetEveryTime(); restore() }
+            // draws the card again when its press is old enough to check
+            .task(id: tick) {
+                guard let r = AfterPress.shared.record(live.id) else { return }
+                let wait = PanelWords.checkAfter - Date().timeIntervalSince(r.at)
+                if wait > 0, (try? await Task.sleep(for: .seconds(wait + 0.5))) != nil { tick += 1 }
+            }
             .onChange(of: note) { recordMemoryNote() }
             .onChange(of: noteInterim) { recordMemoryNote() }
     }
@@ -662,16 +668,29 @@ struct CardView: View {
         noteFor = "cooler"; noteFailed = false; acted = true; presetGone()
     }
 
-    /// How the card is drawn (see Triage): as the one action at the top of the panel, as a row under it, or as a line in
-    /// Monitoring. Every form opens to the same card, and its options run through `act`, so a press works the
+    /// A press remembered from before the panel last closed: its option stays gone. Not once a Run it cooler has been
+    /// undone.
+    func restore() {
+        if let how = Snapshot.env["COOLHEAD_SNAPSHOT_AFTERPRESS"], style == .action, let r = shown.recommended {
+            AfterPress.shared.add(live.id, done: r.doneKey, note: "Done.", at: how == "checking" ? Date() : Date().addingTimeInterval(-PanelWords.checkAfter - 1))
+        }
+        guard let r = AfterPress.shared.record(live.id) else { return }
+        if Snapshot.env["COOLHEAD_SNAPSHOT_AFTERPRESS"] == nil, !watcher.isCooled(live),
+           live.card.fixes.contains(where: { $0.kind == .cooler && r.done.contains($0.doneKey) }) {
+            AfterPress.shared.forget(live.id); return
+        }
+        done.formUnion(r.done)
+        if note == nil, !r.note.isEmpty { note = r.note }
+    }
+
+    /// How the card is drawn (see Triage): under Requires action, or as a line in Monitoring. Every form opens to the same card, and its options run through `act`, so a press works the
     /// same wherever it's made.
-    enum Style { case lead, row, quiet }
+    enum Style { case action, quiet }
 
     var content: some View {
         Group {
             switch style {
-            case .lead: leadForm
-            case .row: rowForm
+            case .action: actionForm
             case .quiet: quietForm
             }
         }
@@ -682,7 +701,6 @@ struct CardView: View {
             guard now, let key = pressedKey ?? live.card.fixes.first(where: { $0.id == noteFor })?.doneKey else { return }
             settle(key, after: CardView.doneWait)
         }
-        .onChange(of: open) { if !open { more = false } }
         .confirmationDialog(stopTitle, isPresented: Binding(get: { confirmStop != nil }, set: { if !$0 { confirmStop = nil } })) {
             Button(confirmStop?.title ?? "Stop it", role: .destructive) {
                 if case .stopAndTrash(let paths, let plist) = confirmStop?.kind {
@@ -724,16 +742,6 @@ struct CardView: View {
         }
     }
 
-    var headlineRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbose ? live.card.verboseHeadline : live.card.headline)
-                .font(.body.weight(.medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            clockMenu
-        }
-    }
-
     /// The promise while it's trusted, or why it's flagged anyway.
     @ViewBuilder var trustLine: some View {
         if let t = live.trustNote {
@@ -744,32 +752,206 @@ struct CardView: View {
         }
     }
 
-    /// The card opened: its explanation, its options in their groups, Nerdy stuff, and Show less, which does `close`.
-    @ViewBuilder func details(close: @escaping () -> Void) -> some View {
+    var checked: PanelWords.Check? {
+        _ = tick
+        return AfterPress.shared.record(live.id).map { AfterPress.check(live, $0, warm: AfterPress.warm(watcher)) }
+    }
+
+    /// The option on the card's face: the recommendation; none for a card that recommends nothing, nor for Run it cooler
+    /// once it already runs cooler, where that option reads Back to full speed (see FixRow).
+    var task: Fix? {
+        guard let r = shown.recommended, !(r.kind == .cooler && watcher.isCooled(live)) else { return nil }
+        return r
+    }
+
+    /// Under Requires action: what it is in a few words, the recommended option with what it costs, and why, a click away.
+    var actionForm: some View {
+        // red (as bad as its cause gets) or a safety matter: marked in red, and said first to VoiceOver
+        let red = live.serious || live.safety
+        let words = PanelWords.line(live.card)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if red { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.alertText).accessibilityHidden(true) }
+                Text(words).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel((red ? "Serious. " : "") + words)
+                Spacer(minLength: 0)
+                if open { clockMenu }
+            }
+            flags
+            face
+        }
+        .padding(.horizontal, 10).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { snapshotOpen() }
+    }
+
+    /// What stays in sight whatever is folded: why a program looks suspicious, and memory that kept growing.
+    @ViewBuilder var flags: some View {
+        if let flag = live.card.provenance?.flagLine {
+            Text(flag).font(.caption).foregroundStyle(Ink.alertText).fixedSize(horizontal: false, vertical: true)
+        }
+        if let grew = live.card.grew?.closed {
+            Text(grew).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// A screenshot's COOLHEAD_SNAPSHOT_OPEN: a card, a Monitoring line all the way, or, with `details`, every line.
+    func snapshotOpen() {
+        if style == .quiet, ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_OPEN"] == "details" { focus.lines.insert(live.id) }
+        if PanelFocus.snapshotCard, focus.open == nil, canOpen, PanelFocus.snapshotOpens(style) {
+            if style == .quiet { focus.lines.insert(live.id) }
+            focus.open = live.id
+        }
+    }
+
+    /// A click on the card's own line.
+    func toggle() {
+        if style == .quiet { focus.toggleLine(live.id) }
+        else if canOpen { focus.toggle(live.id) }
+    }
+
+    /// Whether there is more to show: an option, a reason, or a headline the short line leaves part of out.
+    var canOpen: Bool {
+        !live.card.fixes.isEmpty || !live.card.explanation.isEmpty || PanelWords.line(live.card) != live.card.headline
+    }
+
+    /// The note of what was just done, the recommended option (or the wait to check the last one), the link to the
+    /// rest, and, open, the rest.
+    @ViewBuilder var face: some View {
+        if let n = noteFor, !shown.fixes.contains(where: { $0.id == n }), note != nil { noteView }
+        else if AfterPress.shared.record(live.id) != nil, noteFor == nil, note != nil { noteView }
+        switch checked {
+        case .checking?:
+            Text(PanelWords.checkingWords).font(.callout).foregroundStyle(Ink.muted)
+        case .enough(let said)?:
+            Text(said).font(.callout).foregroundStyle(Ink.goodText).fixedSize(horizontal: false, vertical: true)
+        case .still(let said)?:
+            Text(task == nil ? said : "\(said) \(PanelWords.next)").font(.callout).fixedSize(horizontal: false, vertical: true)
+            recommendedOption
+        case nil:
+            recommendedOption
+        }
+        if canOpen {
+            let link = task != nil ? PanelWords.whyLink : shown.fixes.isEmpty ? PanelWords.moreLink : PanelWords.chooseLink
+            Button { toggle() } label: {
+                HStack(spacing: 4) {
+                    Text(link)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                }
+                .font(.callout.weight(.semibold)).foregroundStyle(Ink.accentText)
+                .padding(.vertical, 3).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(link) \(PanelWords.line(live.card))")
+            .accessibilityValue(open ? "Open" : "Closed")
+        }
+        if open { whyPane }
+    }
+
+    @ViewBuilder var recommendedOption: some View {
+        if let task {
+            HStack(spacing: 4) {
+                Image(systemName: "star.fill").accessibilityHidden(true)
+                Text(PanelWords.recommended)
+            }
+            .font(.caption.weight(.bold)).foregroundStyle(Ink.accentText)
+            .accessibilityElement(children: .combine)
+            row(task, compact: true, under: PanelWords.cost(task))
+        }
+    }
+
+    /// A line in Monitoring: what and why. Its details are two or three sentences and a link to the whole card.
+    var quietForm: some View {
+        let w = PanelWords.watching(live)
+        let what = copies > 1 ? "\(w.what) ×\(copies)" : w.what
+        let brief = focus.lines.contains(live.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Button { toggle() } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        // a card with no reason of its own is a whole sentence, so none of it is set in bold
+                        Text("\(Text(what).fontWeight(w.why.isEmpty ? .regular : .semibold))\(w.why.isEmpty ? "" : ": \(w.why)")")
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: brief ? "chevron.down" : "chevron.right").font(.caption2.weight(.semibold))
+                            .foregroundStyle(Ink.muted).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(brief ? "Open" : "Closed")
+                if brief { clockMenu }
+            }
+            flags
+            if note != nil, !shown.fixes.contains(where: { $0.id == noteFor }) { noteView }
+            if brief {
+                if !open { briefPane }
+                let link = shown.fixes.isEmpty ? PanelWords.numbers : PanelWords.numbersAndOptions
+                Button { focus.toggle(live.id) } label: {
+                    HStack(spacing: 4) {
+                        Text(link)
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                    }
+                    .font(.callout.weight(.semibold)).foregroundStyle(Ink.accentText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(link) \(what)")
+                .accessibilityValue(open ? "Open" : "Closed")
+                if open { recommendedOption; whyPane }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { snapshotOpen() }
+    }
+
+    /// What a Monitoring line's details say before anyone asks for more.
+    @ViewBuilder var briefPane: some View {
+        trustLine
+        let explanation = verbose ? live.card.verboseExplanation : live.card.explanation
+        Text(explanation.isEmpty ? live.card.headline : explanation).font(.callout).foregroundStyle(Ink.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Why, for anyone curious: the whole headline and explanation, why this option, when another is better (or, with
+    /// Always show all options, every other one with its reason), and Nerdy stuff.
+    @ViewBuilder var whyPane: some View {
+        let card = shown
+        let others = card.fixes.filter { $0.id != task?.id }
+        // with nothing recommended, the options are the point of opening it
+        let all = showAll || task == nil
+        Divider()
+        Text(verbose ? live.card.verboseHeadline : live.card.headline).font(.callout.weight(.medium))
+            .fixedSize(horizontal: false, vertical: true)
+        if copies > 1, let n = live.card.names.first {
+            Text("\(copies) copies of \(n) are running; this is one.").font(.caption).foregroundStyle(Ink.muted)
+        }
+        trustLine
+        if task != nil, !PanelWords.why(card).isEmpty {
+            Text(PanelWords.why(card)).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
         let explanation = verbose ? live.card.verboseExplanation : live.card.explanation
         // verbose mode: the key readings from Nerdy stuff in place of the explanation, where the card has them
         if verbose, let key = live.nerdy?.key(), !key.isEmpty {
             KeyReadings(rows: key)
         } else if !explanation.isEmpty {
-            Text(explanation)
-                .font(.callout).foregroundStyle(Ink.text)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(explanation).font(.callout).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
         }
         // a script or command-line tool: what it is in plain words, before the options (see Provenance)
         if let story = live.card.provenance { ProgramStory(paragraphs: story.paragraphs) }
-        VStack(alignment: .leading, spacing: 8) {
-            let card = shown
-            // the note of an option that has gone (done, or the card changed) stays above the rest, so what
-            // was done, and any steps it gave, can still be read
-            if note != nil, !card.fixes.contains(where: { $0.id == noteFor }) { noteView }
-            let rec = card.recommended
-            ForEach(groups, id: \.0) { doer, fixes in
-                let lead = fixes.first { $0.id == rec?.id }
-                let rest = fixes.filter { $0.id != rec?.id }
-                GroupBar(doer: doer, count: rest.count, more: lead != nil, open: shownGroup == doer, toggle: {
-                    withAnimation(.easeOut(duration: 0.15)) { shownGroup = shownGroup == doer ? nil : doer }
-                }, lead: { if let lead { row(lead) } }, content: { ForEach(rest) { row($0) } })
+        if all, !others.isEmpty {
+            if task != nil {
+                Text(PanelWords.otherOptions.uppercased()).font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Ink.muted)
+                    .accessibilityAddTraits(.isHeader)
             }
+            ForEach(others) { f in row(f, compact: true, under: PanelWords.beside(f, in: card)) }
+        } else if let better = PanelWords.better(card) {
+            Text(better.words).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            row(better.fix, compact: true, under: PanelWords.cost(better.fix))
+        }
+        if task != nil, !others.isEmpty {
+            Toggle(PanelWords.showAll, isOn: $showAll).toggleStyle(.switch).controlSize(.mini).font(.callout)
         }
         // a card that shows only for the battery can be turned off for good. Not with a unit of another build, whose own
         // option answers the card
@@ -810,181 +992,14 @@ struct CardView: View {
                 copiedFacts = true
             }
         }
-        // in blue like the label that opened it, apart from Nerdy stuff by a line and space, so the two
-        // aren't mistaken for each other; close together and styled alike, they were hard to click apart
-        Divider().padding(.top, 4)
-        Disclosure(place: .cardCloses, open: true, about: live.card.headline) { close() }
+        TermsFooter(cards: [live.card])
     }
-
-    /// The one action at the top (Triage.Plan.lead): what it's about, then its recommendation on its face, with what it
-    /// does under it; Show more info and options opens the whole card in its place. Once the option is done the next recommendation
-    /// takes its place, as inside the card (see `Card.updatedAfter`).
-    var leadForm: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
-        let card = shown
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 5) {
-                Image(systemName: "bolt.fill").accessibilityHidden(true)
-                Text("DO THIS FIRST").fontWeight(.bold).tracking(0.5)
-                // once nothing is left to recommend (its option done), no claim about one
-                if let r = card.recommended {
-                    Text(r.doer == .you ? "the step that helps most now" : "the one click that helps most now").foregroundStyle(Ink.muted)
-                }
-            }
-            .font(.caption).foregroundStyle(Ink.text)
-            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-            headlineRow
-            trustLine
-            if open {
-                details(close: toggle)
-            } else {
-                if note != nil, noteFor != card.recommended?.id { noteView }   // a press not on the button below: its note here
-                if let rec = card.recommended { row(rec, compact: true) }
-                if canOpen { Disclosure(place: .cardOpens, open: false, about: live.card.headline) { toggle() } }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(shape)
-        .onTapGesture { toggle() }
-        .onAppear { snapshotOpen() }
-        .hoverHighlight(canOpen)
-        .background(Ink.tint.opacity(0.35), in: shape)
-        .overlay(shape.strokeBorder(Ink.accent, lineWidth: 1.5))
-    }
-
-    /// The option a row names: the recommendation; none for a card that recommends nothing, nor for Run it cooler once
-    /// it already runs cooler, where that option reads Back to full speed (see FixRow).
-    var rowTask: Fix? {
-        guard let r = shown.recommended, !(r.kind == .cooler && watcher.isCooled(live)) else { return nil }
-        return r
-    }
-
-    /// A row under the action at the top (Triage.Plan.rows): what to do, verb first, with what it's about under it.
-    /// Opened, the card's face: what it's about as the row's line, its recommendation under it, and Show more info and options for
-    /// the whole card.
-    var rowForm: some View {
-        let task = rowTask
-        let headline = verbose ? live.card.verboseHeadline : live.card.headline
-        // red (as bad as its cause gets) or a safety matter: marked in red, and said first to VoiceOver
-        let red = live.serious || live.safety
-        let line = open ? headline : task?.title ?? headline
-        // what VoiceOver says of the folded row: named pieces, so the compiler can type-check this view
-        let flagged: String = live.card.provenance?.flagLine.map { " \($0)" } ?? ""
-        let grown: String = open ? "" : live.card.grew.map { " \($0.closed)" } ?? ""
-        let said: String = task != nil && !open ? "\(line). \(headline)" + flagged : line
-        let closedGrowth: String? = open ? nil : live.card.grew?.closed
-        let spoken: String = (red ? "Serious. " : "") + said + grown
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Button { toggle() } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: red ? "exclamationmark.triangle.fill" : task?.symbol(cooled: watcher.isCooled(live)) ?? "exclamationmark.circle")
-                            .foregroundStyle(red ? Ink.alertText : Ink.muted).frame(width: 16)
-                            .accessibilityHidden(true)
-                        // folded, what to do with what it's about under it; open, what it's about, with what to do
-                        // on the option under it, so the action isn't said twice
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(line).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                            if task != nil, !open {
-                                Text(headline).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                            }
-                            // a program that looks suspicious: why Stop it is the recommendation, on the folded card too
-                            if !open, let flag = live.card.provenance?.flagLine {
-                                Text(flag).font(.caption).foregroundStyle(Ink.alertText).fixedSize(horizontal: false, vertical: true)
-                            }
-                            // a program whose memory kept growing for hours, on the folded card too (see MemoryGrowth)
-                            if let grew = closedGrowth {
-                                Text(grew).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // what to do, then what it's about, as two sentences; who does it in the hint
-                .accessibilityLabel(spoken)
-                .accessibilityHint(task.map { $0.doer == .coolHead ? "Snow Squirrel does it in one click." : "You do it, and Snow Squirrel shows how." } ?? "")
-                .accessibilityValue(open ? "Open" : "Closed")
-                if open { clockMenu }
-                if canOpen {
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Ink.muted)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .onTapGesture { toggle() }
-                        .accessibilityHidden(true)
-                }
-            }
-            // folded, what the last press did still shows, so a note is never out of sight
-            if !open, note != nil { noteView.padding(.leading, 24) }
-            if open {
-                VStack(alignment: .leading, spacing: 10) {
-                    trustLine
-                    if more {
-                        details(close: { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { more = false } })
-                    } else {
-                        if note != nil, noteFor != task?.id { noteView }   // a press not on the button below: its note here
-                        if let task { row(task, compact: true) }
-                        Disclosure(place: .groupedCardOpens, open: false, about: headline) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { more = true } }
-                    }
-                }
-                .padding(.leading, 24)
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { snapshotOpen() }
-    }
-
-    /// A line in Monitoring (Triage.Plan.expected): what it's about, opening to the whole card. `copies` says
-    /// when it stands for several copies of one program.
-    var quietForm: some View {
-        let words = VStack(alignment: .leading, spacing: 2) {
-            Text(verbose ? live.card.verboseHeadline : live.card.headline).font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-            if let copies { Text(copies).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true) }
-        }
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                // nothing to open (no options, no explanation): words, not a button that does nothing
-                if canOpen {
-                    Button { toggle() } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) { words; Spacer(minLength: 0) }
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(open ? "Open" : "Closed")
-                } else {
-                    words.accessibilityElement(children: .combine)
-                    Spacer(minLength: 0)
-                }
-                if open { clockMenu }
-                if canOpen {
-                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Ink.accentText)
-                        .onTapGesture { toggle() }
-                        .accessibilityHidden(true)
-                }
-            }
-            if open {
-                trustLine
-                details(close: toggle)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { snapshotOpen() }
-    }
-
-    /// Screenshots open a card (COOLHEAD_SNAPSHOT_OPEN): the first shown, or the form it names (see PanelFocus).
-    func snapshotOpen() { if PanelFocus.snapshotCard, focus.open == nil, canOpen, PanelFocus.snapshotOpens(style) { focus.open = live.id } }
-
-    var canOpen: Bool { !live.card.fixes.isEmpty || !live.card.explanation.isEmpty }
-    func toggle() { if canOpen { focus.toggle(live.id) } }
 
     /// One option, with what happened under it once pressed; `compact` on a card's face (see FixRow.compact).
-    @ViewBuilder func row(_ f: Fix, compact: Bool = false) -> some View {
+    @ViewBuilder func row(_ f: Fix, compact: Bool = false, under: String? = nil) -> some View {
         let card = shown
         FixRow(fix: f, cooled: watcher.isCooled(live), betterThanRecommended: card.betterThanRecommended.contains { $0.id == f.id },
-               why: f.recommended ? card.why : nil, compact: compact,
+               why: f.recommended ? card.why : nil, compact: compact, under: under,
                run: { act($0) }, runUntil: { act($0, until: $1) }, runLimit: { act($0, level: $1) })
             .disabled(acted)    // one press finished, its option gone, before the next
         if noteFor == f.id { noteView }
@@ -2966,6 +2981,8 @@ struct FixRow: View {
     /// On a card's face (the action at the top, a row opened): only the name and the arrow on the tile, with what it
     /// does under it, as a button rather than a whole option. It presses, asks, and shows its steps or choices the same.
     var compact = false
+    /// Compact, the line under the tile, in place of the option's consequence (see PanelWords).
+    var under: String? = nil
     /// The small labels, top right or under the name: what it does about the problem on every option (see
     /// `Fix.impact`), in the text color, since the status colors never mean "click here"; then Caution, in red, for
     /// what has consequences that can't be undone or known.
@@ -3199,10 +3216,14 @@ struct FixRow: View {
                                                     : fix.caution ? "\(title), caution" : title)
                 // compact: what it does, under the tile, in the panel's muted words, read by VoiceOver as its own
                 // line (the hint leaves it out then); the tag and why it's recommended are inside the card (Show more info and options)
-                if compact, !(guarded && armed), !line.isEmpty {
-                    Text(ui: line)
-                        .accessibilityLabel(Fmt.plain(line))
-                        .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                if compact, !(guarded && armed), !(under ?? line).isEmpty {
+                    let words = under ?? line
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        if fix.caution { OptionTag(words: "CAUTION", symbol: "exclamationmark.triangle.fill", color: .white, solid: Ink.cautionFill) }
+                        Text(ui: words)
+                            .accessibilityLabel(Fmt.plain(words))
+                            .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if choosing && hasChoices {
                     HStack(spacing: 6) {

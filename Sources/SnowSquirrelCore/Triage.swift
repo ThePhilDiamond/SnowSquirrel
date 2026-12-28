@@ -1,8 +1,7 @@
 import Foundation
 
 /// How the panel lays out its cards, so the first thing seen is what to do (Panel Triage): one action at the top, the
-/// one click that helps most now; then anything else worth doing, one line each, opening to its card; then everything
-/// being monitored, folded into one line. The header counts what there is to act on, and the bar back to the cards
+/// one click that helps most now; then anything else worth doing; then everything being monitored, one line each, under its own heading. The header counts what there is to act on, and the bar back to the cards
 /// (shown while a tool is open) names the action rather than counting recommendations.
 ///
 /// A card is to act on when it needs a look (stuck, or busy with no explanation), is red, adds heat or drains the battery and isn't
@@ -111,13 +110,6 @@ public enum Triage {
 
     /// The header's count: "1 to act on", "3 to act on". Nil for none.
     public static func count(_ n: Int) -> String? { n > 0 ? "\(n) to act on" : nil }
-
-    /// The folded line over everything Snow Squirrel is monitoring: "Monitoring 1 thing", "Monitoring 3 things". It holds
-    /// what is fine for now, what is too new to judge, and a warm Mac with nothing working hard: nothing to do now.
-    public static func monitoringLine(_ n: Int) -> String { n == 1 ? "Monitoring 1 thing" : "Monitoring \(n) things" }
-
-    /// Under that line once it is open: what the group means for the person.
-    public static let monitoringNote = "Nothing to do now. If one starts to heat your Mac or leave it slowed by something, Snow Squirrel moves it up, so you do not have to keep checking."
 
     /// Under a program's card in Monitoring, when it runs several times at once: "One of 3 copies of
     /// swift-frontend running now; the other 2 look the same." Nil for one.
