@@ -2,12 +2,18 @@ import AppKit
 import SnowSquirrelCore
 import SwiftUI
 
-/// The This Mac tool's page (Hardware until 20 November 2026): a verdict, then the drive, crash restarts, the ports and the temperatures, each with everything about it
-/// together, then what Snow Squirrel can't check (the memory among it) and how Apple's own test does. The battery has its
-/// own page, and how the Mac is running is at the top of the panel. A problem still gets its own card in the list.
+/// The This Mac tool's page (Hardware until 20 November 2026): a verdict, then a mini-dashboard of small tiles (Storage, the
+/// temperatures, the drive, crash restarts, the ports, and Memory this week), where a tile with something to act on opens
+/// its details under it, then what another edition adds. The battery has its own page, and how the Mac is running is at
+/// the top of the panel. Most problems also get a card in the list; a drive nothing backs up shows only here.
 struct HardwareView: View {
+    static let memoryKept = "Snow Squirrel keeps when memory was tight on this Mac for 30 days, only to tell whether memory is what slows it. No app names, and nothing leaves your Mac."
+
     let close: () -> Void
     @State private var showDiagnostics = false
+    /// Verbose mode (see Verbose): the figures with nothing to act on show too.
+    @AppStorage(Verbose.key) private var verboseSetting = false
+    var verbose: Bool { Verbose.isOnOrSnapshot(verboseSetting) }
     @ObservedObject private var load = PanelReadings.shared
 
     /// This Mac's hardware report, or in a screenshot made-up hardware (never this Mac's own).
@@ -30,6 +36,9 @@ struct HardwareView: View {
     private let serial: String? = PanelView.sampleSnapshot ? "SAMPLE12345" : ThisMac.serial()
     private let space: ThisMac.Space? = StorageSpace.read()
     @State private var copiedSerial = false
+    /// Which tile was pressed open or closed, while the page is open (ThisMacDash.Choice). A screenshot can start with one
+    /// open (COOLHEAD_SNAPSHOT_DASH: a tile's id).
+    @State private var choice = ThisMacDash.Choice()
 
     /// The week's spells of tight memory; made-up ones for screenshots (COOLHEAD_SNAPSHOT_PRESSURE).
     var pressureWeek: PressureHistory.Week {
@@ -73,46 +82,12 @@ struct HardwareView: View {
                         Text(v.meaning).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                storage
-                VStack(spacing: 10) { ForEach(HardwarePage.parts(r, thermal: RunningStrip.snapshotThermal ?? Watcher.shared.mac.thermal), id: \.kind) { part($0) } }
             } else {
                 Text("Checking the hardware…").foregroundStyle(Ink.muted)
-                storage
             }
-            Divider()
-            // how often memory slowed this Mac this week, from the history kept for that one purpose (see PressureHistory)
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "gauge.with.dots.needle.33percent")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Memory this week")
-                    Text(([PressureHistory.weekLine(pressureWeek)] + [PressureHistory.chromeLine(pressureWeek)].compactMap { $0 }).joined(separator: " "))
-                        .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-            }
-            .help("Snow Squirrel keeps when memory was tight on this Mac for 30 days, only to tell whether memory is what slows it. No app names, and nothing leaves your Mac.")
-            Divider()
+            dashboard
             // what a unit adds to this page (see ThisMacUnit); nothing in the free build
             ThisMacSections()
-            // what can't be read from inside macOS, the memory among it, and Apple's own test for it
-            HStack(spacing: 8) {
-                Image(systemName: "memorychip")
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Memory and other parts")
-                    Text("macOS does not let apps test these.").font(.caption).foregroundStyle(Ink.muted)
-                }
-                Spacer()
-                Button(showDiagnostics ? "Hide" : "How to test them") { showDiagnostics.toggle() }
-                    .panelButton().controlSize(.small)
-                    .help("Apple Diagnostics tests what Snow Squirrel cannot read from inside macOS, such as the memory.")
-            }
-            if showDiagnostics {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Hardware.limits(appleSilicon: report?.appleSilicon ?? true), id: \.self) {
-                        Text($0).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
         }
         .font(.callout)
         .padding(12)
@@ -121,22 +96,75 @@ struct HardwareView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 1))
     }
 
-    /// One part: its icon in its level's color, its name, how it is, then its figures and details, with room between
-    /// them so it doesn't look cramped; whether the drive is backed up is its own row, the words at the left and the
-    /// button to act at the right, as elsewhere on the page.
-    /// How full the startup disk is, under the verdict: the free and total space in one row (with Pro, the bar is at the top
-    /// of the Cleaner, which is where space is cleared). When little is free, the line that says so stays, with Clean up, which opens
-    /// the Cleaner: it is the one way from this page to the tool that can do something about it. Without the Cleaner (the free
-    /// build, see CleanerUnit) the button opens macOS's Storage settings instead.
-    @ViewBuilder var storage: some View {
-        if let space {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "internaldrive").levelInk(1, otherwise: space.low ? nil : Ink.text).frame(width: 18)
-                    Text("Storage").font(.callout.weight(.semibold))
-                    Spacer()
-                    Text(space.text)
+    /// The parts, from this Mac's report (or the made-up one in a screenshot); none until the report is read.
+    var parts: [HardwarePage.Part] {
+        report.map { HardwarePage.parts($0, thermal: RunningStrip.snapshotThermal ?? Watcher.shared.mac.thermal) } ?? []
+    }
+
+    /// The mini-dashboard (ThisMacDash): a small tile for each section, three to a row, then the open one's details under
+    /// them, so the page reads at a glance and is short enough to leave room below. A tile with something wrong opens by
+    /// itself when the page opens; a press opens another, and pressing the open one closes it.
+    @ViewBuilder var dashboard: some View {
+        let parts = parts, week = pressureWeek
+        let tiles = ThisMacDash.tiles(space: space, parts: parts, week: week, verbose: verbose)
+        // nothing opens by itself until the report is read; what does then stays (Choice.settle)
+        let first = report.flatMap { ThisMacDash.openFirst(tiles, about: HardwarePage.verdict($0).about?.rawValue) }
+        let shown = picked(tiles, first: first).shown(tiles, first: first)
+        let rows = stride(from: 0, to: tiles.count, by: 3).map { Array(tiles[$0 ..< min($0 + 3, tiles.count)]) }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(rows, id: \.first?.id) { row in
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        ForEach(row, id: \.id) { t in
+                            let tile = DashTile(t: t, open: shown == t.id) { choice.press(t.id, tiles, first: first) }
+                            // only where there is a note: an empty one would take the place of the tile's own hint
+                            if t.id == "memory" { tile.help(Self.memoryKept) } else { tile }
+                        }
+                        // a short last row keeps its tiles a third wide
+                        ForEach(row.count ..< 3, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                    }
+                    // one height for the row, so the open tile reaches the bottom of it and joins its pane
+                    .fixedSize(horizontal: false, vertical: true)
+                    if let id = shown, let t = row.first(where: { $0.id == id }) {
+                        details(id, parts: parts, week: week)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel("\(t.name) details")
+                            .anchorPreference(key: TabbedPane.Anchors.self, value: .bounds) { ["pane": $0] }
+                            .padding(.top, 8)
+                    }
                 }
+                .backgroundPreferenceValue(TabbedPane.Anchors.self) { anchors in
+                    GeometryReader { g in
+                        if let tab = anchors["tab"], let pane = anchors["pane"] {
+                            let shape = TabbedPane(tab: g[tab], pane: g[pane])
+                            shape.fill(Color.primary.opacity(0.05))
+                            shape.stroke(Ink.accent, lineWidth: 1.5)
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear { if report != nil { choice.settle(first) } }
+        .onChange(of: report != nil) { read in if read { choice.settle(first) } }
+    }
+
+    /// `choice`, or in a screenshot that asks for a tile (COOLHEAD_SNAPSHOT_DASH), the choice after a press on it.
+    func picked(_ tiles: [ThisMacDash.Tile], first: String?) -> ThisMacDash.Choice {
+        var c = choice
+        if PanelView.sampleSnapshot, let id = Snapshot.env["COOLHEAD_SNAPSHOT_DASH"], c.shown(tiles, first: first) != id { c.press(id, tiles, first: first) }
+        return c
+    }
+
+    /// The open tile's details, under it: only what the tile doesn't already say, so no name or value again.
+    @ViewBuilder func details(_ id: String, parts: [HardwarePage.Part], week: PressureHistory.Week) -> some View {
+        if id == "storage", let space {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(MemoryAdvice.diskGB(space.free)) free of \(MemoryAdvice.diskGB(space.total)).")
+                    .font(.caption).foregroundStyle(Ink.muted)
+                // When little is free, the line that says so, with the way from this page to something that can help: Clean up,
+                // which opens the Cleaner, or in an edition without it (see CleanerUnit) macOS's Storage settings.
                 if space.low {
                     HStack(spacing: 8) {
                         Text("Under \(MemoryAdvice.diskGB(MemoryAdvice.lowDiskBytes)) free can slow the Mac.").font(.caption).foregroundStyle(Ink.muted)
@@ -154,47 +182,147 @@ struct HardwareView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+        } else if id == "memory" {
+            // from the history kept for that one purpose (see PressureHistory): the tile says how often, so this says how
+            // long, and what to do
+            VStack(alignment: .leading, spacing: 6) {
+                let times = [PressureHistory.timeLine(week), PressureHistory.chromeLine(week)].compactMap { $0 }
+                lines([times.joined(separator: " ")].filter { !$0.isEmpty } + ThisMacDash.memoryAdvice(week))
+            }
+        } else if let p = parts.first(where: { $0.kind.rawValue == id }) {
+            part(p)
         }
     }
 
+    /// One part's details: what to know and do, then, for a drive nothing backs up, Set up Time Machine; where Apple
+    /// Diagnostics is the next step, how to run it. Verbose mode adds the figures.
     func part(_ p: HardwarePage.Part) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: p.symbol).levelInk(p.level).frame(width: 18)
-                Text(p.name).font(.callout.weight(.semibold))
-                Spacer()
-                Text(p.value).levelInk(p.level, otherwise: p.level > 0 ? nil : Ink.text, word: true)
-            }
-            if !p.tiles.isEmpty { HStack(spacing: 8) { ForEach(p.tiles, id: \.symbol) { FigureTile(t: $0) } } }
-            if !p.lines.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(p.lines, id: \.self) {
-                        Text(ui: $0).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.leading, p.tiles.isEmpty ? 26 : 0)
-            }
+            if verbose, !p.tiles.isEmpty { HStack(spacing: 8) { ForEach(p.tiles, id: \.symbol) { FigureTile(t: $0) } } }
+            let all = p.lines + (verbose ? p.extra : [])
+            if !all.isEmpty { lines(all) }
             if let backup = p.backup {
                 HStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath").font(.caption).foregroundStyle(Ink.muted)
                     Text(ui: backup).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    // nothing backs the drive up: one click to Time Machine's settings
-                    if report?.timeMachine == .notSetUp {
-                        Button("Set up Time Machine") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Time-Machine-Settings.extension")!)
-                        }
-                        .panelButton().controlSize(.small).fixedSize()
+                    Button("Set up Time Machine") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Time-Machine-Settings.extension")!)
+                    }
+                    .panelButton().controlSize(.small).fixedSize()
+                }
+            }
+            // Apple's own test, after a crash or for a failing drive
+            if p.test { diagnostics }
+        }
+    }
+
+    func lines(_ all: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(all, id: \.self) { Text(ui: $0).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    /// How to run Apple Diagnostics, folded: it tests what can't be read from inside macOS, the memory among it.
+    @ViewBuilder var diagnostics: some View {
+            HStack(spacing: 8) {
+                Image(systemName: "memorychip")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Apple Diagnostics")
+                    Text("Tests what apps cannot, such as memory.").font(.caption).foregroundStyle(Ink.muted)
+                }
+                Spacer()
+                Button(showDiagnostics ? "Hide" : "How to run it") { showDiagnostics.toggle() }
+                    .panelButton().controlSize(.small)
+                    .help("Apple Diagnostics tests what Snow Squirrel cannot read from inside macOS, such as the memory.")
+            }
+            if showDiagnostics {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Hardware.limits(appleSilicon: report?.appleSilicon ?? true), id: \.self) {
+                        Text($0).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
+    }
+}
+
+/// One tile of This Mac's mini-dashboard: its symbol and name small, its value under them in its level's color. A tile
+/// with details is a button, with an edge and an arrow; the open one loses its edge to TabbedPane, which draws it and its
+/// pane as one tab. A tile with nothing more to say is only a readout.
+struct DashTile: View {
+    let t: ThisMacDash.Tile
+    let open: Bool
+    let press: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        if t.more {
+            Button(action: press) { face }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                // one element for VoiceOver: what it is, its value and level, and that it's open
+                .accessibilityLabel(t.name)
+                .accessibilityValue(spoken)
+                .accessibilityHint(open ? "Hides the details" : "Shows the details")
+                .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
+        } else {
+            face.accessibilityElement(children: .ignore).accessibilityLabel(t.name).accessibilityValue(spoken)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// No word at level 0: "Not read, good" or "Tight 4 times, good" would say more than the page does.
+    var spoken: String { t.value + ["", ", worth a look", ", needs a look"][min(max(t.level, 0), 2)] }
+
+    var face: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: t.symbol).font(.caption.weight(.semibold)).levelInk(t.level)
+                Text(t.name).font(.caption).foregroundStyle(Ink.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if t.more {
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Ink.muted).accessibilityHidden(true)
+                }
+            }
+            Text(t.value).font(.callout.weight(.semibold)).levelInk(t.level, otherwise: t.level > 0 ? nil : Ink.text, word: true)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(open ? .clear : Color.primary.opacity(hovering ? 0.08 : 0.05), in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(t.more && !open ? Ink.edge : .clear, lineWidth: 1))
+        .contentShape(Rectangle())
+        .anchorPreference(key: TabbedPane.Anchors.self, value: .bounds) { open ? ["tab": $0] : [:] }
+    }
+}
+
+/// The open tile and the pane of its details as one outline: a tab standing on the pane, whichever of the three places
+/// it is in.
+struct TabbedPane: Shape {
+    let tab: CGRect
+    let pane: CGRect
+
+    struct Anchors: PreferenceKey {
+        static let defaultValue: [String: Anchor<CGRect>] = [:]
+        static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+            value.merge(nextValue()) { _, new in new }
+        }
+    }
+
+    func path(in _: CGRect) -> Path {
+        // clockwise from the tab's top left; a tab at an end runs straight down into the pane's side
+        var corners = [CGPoint(x: tab.minX, y: tab.minY), CGPoint(x: tab.maxX, y: tab.minY)]
+        if pane.maxX - tab.maxX > 1 { corners += [CGPoint(x: tab.maxX, y: pane.minY), CGPoint(x: pane.maxX, y: pane.minY)] }
+        corners += [CGPoint(x: pane.maxX, y: pane.maxY), CGPoint(x: pane.minX, y: pane.maxY)]
+        if tab.minX - pane.minX > 1 { corners += [CGPoint(x: pane.minX, y: pane.minY), CGPoint(x: tab.minX, y: pane.minY)] }
+        var path = Path()
+        let first = corners[0], last = corners[corners.count - 1]
+        path.move(to: CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2))
+        for (i, corner) in corners.enumerated() {
+            path.addArc(tangent1End: corner, tangent2End: corners[(i + 1) % corners.count], radius: 7)
+        }
+        path.closeSubpath()
+        return path
     }
 }
 
