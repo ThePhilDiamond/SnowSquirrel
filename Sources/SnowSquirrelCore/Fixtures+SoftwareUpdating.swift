@@ -132,6 +132,12 @@ extension Fixture {
         review.append(("update-storage-note-is-calm-and-only-when-true", ok,
                        (shown.first.map { "\($0.card.headline) \($0.card.explanation)" } ?? "no note")
                        + " quiet cases shown: \(quiet.filter { !$0.1.isEmpty }.map(\.0)); warning kept: \(kept.map(\.id))"))
+        // the two together: a large, fast fall with plenty of room gives no storage warning, and the note says why
+        let large = readings(free: 300, perHour: 22, hours: 1.5, now: now)
+        let none = StorageWatch.cards(large, now: now)
+        let told = SoftwareUpdating.storageCards(none, points: large, serviceRunning: true, now: now)
+        review.append(("update-note-where-a-large-fall-is-no-warning", none.isEmpty && told.map(\.id) == ["storage-update"],
+                       "warnings: \(none.map(\.id)); shown: \(told.map(\.id))"))
         return review
     }
 
