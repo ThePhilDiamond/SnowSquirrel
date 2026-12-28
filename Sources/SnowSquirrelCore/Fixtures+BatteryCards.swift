@@ -44,13 +44,13 @@ extension Fixture {
         // has nothing left to recommend. A job whose log says how far it is has nothing else to flag it
         let log = Wording.samples(now: now).first { $0.0 == "job-with-progress" }!.1
         var working = LiveCard(id: "w", pid: 1, card: log.adding(fixes: log.fixes.map { f in var f = f; f.recommended = f.kind == .cooler; return f }), details: [])
-        let calmBefore = Triage.toActOn(working, cooled: false)
+        let calmBefore = Triage.needsAction(working, cooled: false)
         working.card.drainsBattery = true
         let signs = Watcher.blank().signs([working]), header = HardwarePage.running(thermal: "nominal", signs: signs, fans: nil)
         var trusted = working; trusted.trusted = true
         var nothing = working; nothing.card = log.adding(fixes: log.fixes.filter { $0.kind != .cooler }); nothing.card.drainsBattery = true
-        let flagged = !calmBefore && Triage.toActOn(working, cooled: false) && !Triage.toActOn(working, cooled: true)
-            && !Triage.toActOn(trusted, cooled: false) && !Triage.toActOn(nothing, cooled: false)
+        let flagged = !calmBefore && Triage.needsAction(working, cooled: false) && !Triage.needsAction(working, cooled: true)
+            && !Triage.needsAction(trusted, cooled: false) && !Triage.needsAction(nothing, cooled: false)
         out.append(("battery-not-heat", flagged && !signs.addingHeat && signs.toWatch == 1 && header.icon == 1 && header.meaning == "A normal temperature, at full speed.",
                     "flagged \(flagged); \(header.meaning)"))
 
