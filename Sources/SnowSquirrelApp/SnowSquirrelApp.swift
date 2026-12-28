@@ -335,7 +335,7 @@ enum MenuIcon {
                       appearance: NSAppearance? = nil) -> NSImage {
         AppearanceChoice.picture(size: NSSize(width: 20, height: 18), look: appearance) {
             if style == "melting" {
-                if looking { flake(center: NSPoint(x: 10, y: 9), r: 7.5, color: NSColor.labelColor.withAlphaComponent(0.4)) } else { melting(level) }
+                if looking { flake(center: NSPoint(x: 10, y: 9), r: 7.5, color: NSColor.labelColor.withAlphaComponent(0.4)) } else { drawMelting(level) }
             } else { drawBadgeStyle(level, looking: looking, phase: phase) }
         }
     }
@@ -403,7 +403,7 @@ enum MenuIcon {
     /// dripping into a small puddle. A serious problem: it bursts into flames. The level is `Watcher.level(_:)`.
     /// Each drawing fills the whole icon. A yellow or red bar underneath was tried and dropped, because making room for
     /// it shrank the drawings too much; without it they can be bigger.
-    static func melting(_ level: Watcher.Level) {
+    static func drawMelting(_ level: Watcher.Level) {
         switch level {
         case .good:
             flake(center: NSPoint(x: 10, y: 9), r: 7.5)

@@ -179,7 +179,7 @@ export function iconStyleOf(v) {
   return ICON_STYLES.includes(v) ? v : 'badge';
 }
 
-// The melting style (MenuIcon.melting): a whole snowflake when all is well or there's no reading; tight, it droops and
+// The melting style (MenuIcon.drawMelting): a whole snowflake when all is well or there's no reading; tight, it droops and
 // drips into a puddle; very tight, it bursts into flames.
 function melting(ctx, level, stroke, dark, size) {
   ctx.strokeStyle = stroke;

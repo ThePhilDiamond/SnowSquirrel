@@ -317,7 +317,7 @@ struct IconStylePicker: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         ForEach(IconPickerWords.levels, id: \.word) { column in
                             Image(nsImage: MenuIcon.image(level: column.level, style: s.key, appearance: NSAppearance(
-                                named: AppearanceChoice.drawing(dark: scheme == .dark, highContrast: contrast == .increased))))
+                                named: AppearanceChoice.appearanceName(dark: scheme == .dark, highContrast: contrast == .increased))))
                                 .frame(width: 66, height: 22)
                         }
                     }

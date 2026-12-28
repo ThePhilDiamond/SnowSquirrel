@@ -445,7 +445,7 @@ struct RunningStrip: View {
         let looking = watcher.firstLook && level == .good
         HStack(spacing: 12) {
             Image(nsImage: Snowflake.image(icon: r.icon, scale: 2.2, appearance: NSAppearance(
-                named: AppearanceChoice.drawing(dark: scheme == .dark, highContrast: contrast == .increased))))
+                named: AppearanceChoice.appearanceName(dark: scheme == .dark, highContrast: contrast == .increased))))
                 .opacity(looking ? 0.4 : 1)
                 .accessibilityLabel(looking ? "Taking a first look" : level == .good ? "All good" : level == .warning ? "Needs a look" : "Problem")
             VStack(alignment: .leading, spacing: 2) {
@@ -586,7 +586,7 @@ enum Snowflake {
         let level: Watcher.Level = icon >= 2 ? .issue : icon == 1 ? .warning : .good
         return AppearanceChoice.picture(size: NSSize(width: 20 * k, height: 18 * k), look: appearance) {
             NSGraphicsContext.current?.cgContext.scaleBy(x: k, y: k)
-            MenuIcon.melting(level)
+            MenuIcon.drawMelting(level)
         }
     }
 }

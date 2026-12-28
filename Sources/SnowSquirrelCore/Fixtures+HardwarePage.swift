@@ -344,12 +344,12 @@ extension Fixture {
         var liveHot = MacState(); liveHot.batteryTempC = 46
         var liveCool = MacState(); liveCool.batteryTempC = 35
         let readCool = HardwareReport(battery: coolBattery), readHot = HardwareReport(battery: hotBattery)
-        let followedUp = readCool.followingLive(liveHot), followedDown = readHot.followingLive(liveCool)
+        let followedUp = readCool.withLiveBattery(liveHot), followedDown = readHot.withLiveBattery(liveCool)
         let live1 = HardwarePage.partHeat(report: readCool, mac: liveHot)?.title == "Battery hot"
             && HardwarePage.partHeat(report: readHot, mac: MacState())?.title == "Battery hot"
             && followedUp?.cards(now: now).contains { $0.id == "hardware-battery-heat" && $0.serious } == true
             && followedDown.map { r in !r.cards(now: now).contains { $0.id == "hardware-battery-heat" } } == true
-            && readCool.followingLive(liveCool) == nil && readCool.followingLive(MacState()) == nil
+            && readCool.withLiveBattery(liveCool) == nil && readCool.withLiveBattery(MacState()) == nil
         let spoken = [HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46)?.spoken ?? "", HardwarePage.chip(busy: 0.9).spoken,
                       HardwarePage.chip(busy: nil).spoken]
         let rv = reviewMem == ["Tight", "…", "OK"]
@@ -469,7 +469,7 @@ extension Fixture {
         // to act on (Triage), so the title counts it and it shows above what's monitored: a queue, warm or cool,
         // by its verdict that everything is slower; a calm card isn't
         let calmCard = Watcher.warmLive(state(0.2), together: groups, busiest: nil, now: now)
-        let titled = [coolQueued, fullCard, warmBusy, calmCard].map { $0.map { Triage.toActOn($0, cooled: false) } ?? false }
+        let titled = [coolQueued, fullCard, warmBusy, calmCard].map { $0.map { Triage.needsAction($0, cooled: false) } ?? false }
         // the hold, as the watcher's tick applies it: a queue not yet a minute old gets no queued card (none on a cool Mac,
         // the busy form on a warm one); held, the queued card stays while the load eases, with the last queued figure;
         // each tick's state goes through Watcher.holdQueue, from the tick's own queue test
@@ -511,7 +511,7 @@ extension Fixture {
         // (Chrome through the link, else its own setting; Safari has none); an app not in front, not playing sound or
         // downloading, quits normally (a browser's tabs close, so it says so); a part of macOS, the app in front, and a
         // program with no app get none. The busiest's is recommended when asked; tools already cooler aren't offered again
-        func grp(_ name: String, _ pid: pid_t?, tools: Bool = false, front: Bool = false, browser: Bool = false, busy: Bool = false, macOS: Bool = false) -> Watcher.BusyGroup {
+        func busyGroup(_ name: String, _ pid: pid_t?, tools: Bool = false, front: Bool = false, browser: Bool = false, busy: Bool = false, macOS: Bool = false) -> Watcher.BusyGroup {
             var x = Watcher.BusyGroup(name: name, cores: 1, started: tools, macOS: macOS)
             if let pid { x.app = (pid, "/Applications/\(name).app") }
             x.tools = tools; x.front = front; x.browser = browser; x.busyWith = busy
@@ -526,27 +526,27 @@ extension Fixture {
             default: return "other"
             }
         }
-        let kinds = [grp("Claude", 1, tools: true), grp("Google Chrome", 2, front: true, browser: true), grp("Brave Browser", 3, front: true, browser: true),
-                     grp("Microsoft Edge", 4, front: true, browser: true), grp("Safari", 5, front: true, browser: true), grp("Slack", 6),
-                     grp("Slack", 7, front: true), grp("Slack", 8, busy: true), grp("Brave Browser", 9, browser: true), grp("nehelper", nil, macOS: true),
-                     grp("train.py", nil)].map { kindOf($0.option()) }
-        let opts = Watcher.BusyGroup.options([grp("nehelper", nil, macOS: true), grp("Claude", 1, tools: true), grp("Slack", 6)], recommendFirst: true)
-        let skipped = Watcher.BusyGroup.options([grp("Claude", 1, tools: true), grp("Slack", 6)], recommendFirst: true, cooledApps: [1])
+        let kinds = [busyGroup("Claude", 1, tools: true), busyGroup("Google Chrome", 2, front: true, browser: true), busyGroup("Brave Browser", 3, front: true, browser: true),
+                     busyGroup("Microsoft Edge", 4, front: true, browser: true), busyGroup("Safari", 5, front: true, browser: true), busyGroup("Slack", 6),
+                     busyGroup("Slack", 7, front: true), busyGroup("Slack", 8, busy: true), busyGroup("Brave Browser", 9, browser: true), busyGroup("nehelper", nil, macOS: true),
+                     busyGroup("train.py", nil)].map { kindOf($0.option()) }
+        let opts = Watcher.BusyGroup.options([busyGroup("nehelper", nil, macOS: true), busyGroup("Claude", 1, tools: true), busyGroup("Slack", 6)], recommendFirst: true)
+        let skipped = Watcher.BusyGroup.options([busyGroup("Claude", 1, tools: true), busyGroup("Slack", 6)], recommendFirst: true, cooledApps: [1])
         let o1 = kinds == ["cooler 1", "page chrome://settings/performance", "page brave://settings/system", "page edge://settings/system", "none",
                            "quit Slack.app", "none", "none", "quit Brave Browser.app losing", "none", "none"]
             && opts.map(\.recommended) == [true, false] && kindOf(opts.first) == "cooler 1"
             && skipped.map(kindOf) == ["quit Slack.app"] && skipped.first?.recommended == true
-            && Watcher.BusyGroup.leftAlone([grp("Claude", 1, tools: true), grp("nehelper", nil, macOS: true)]) == "nehelper is a part of macOS, so Snow Squirrel leaves it alone."
-            && Watcher.BusyGroup.leftAlone([grp("Claude", 1, tools: true), grp("Slack", 6), grp("nehelper", nil, macOS: true)]) == nil
+            && Watcher.BusyGroup.leftAlone([busyGroup("Claude", 1, tools: true), busyGroup("nehelper", nil, macOS: true)]) == "nehelper is a part of macOS, so Snow Squirrel leaves it alone."
+            && Watcher.BusyGroup.leftAlone([busyGroup("Claude", 1, tools: true), busyGroup("Slack", 6), busyGroup("nehelper", nil, macOS: true)]) == nil
         // the protected list: security software gets nothing; macOS's Terminal may have its tools slowed; a part of macOS
         // that's an app (the Dock) is never offered a quit, while an app of macOS's you open (Mail) is
-        func at(_ name: String, _ bundle: String, tools: Bool = false) -> String {
+        func groupOptionKind(_ name: String, _ bundle: String, tools: Bool = false) -> String {
             var x = Watcher.BusyGroup(name: name, cores: 1, started: tools); x.app = (77, bundle); x.tools = tools
             return kindOf(x.option())
         }
-        let guarded = [at("Forcepoint", "/Applications/Forcepoint.app"), at("Forcepoint", "/Applications/Forcepoint.app", tools: true),
-                       at("Terminal", "/System/Applications/Utilities/Terminal.app", tools: true), at("Dock", "/System/Library/CoreServices/Dock.app"),
-                       at("Mail", "/System/Applications/Mail.app")]
+        let guarded = [groupOptionKind("Forcepoint", "/Applications/Forcepoint.app"), groupOptionKind("Forcepoint", "/Applications/Forcepoint.app", tools: true),
+                       groupOptionKind("Terminal", "/System/Applications/Utilities/Terminal.app", tools: true), groupOptionKind("Dock", "/System/Library/CoreServices/Dock.app"),
+                       groupOptionKind("Mail", "/System/Applications/Mail.app")]
         let o3 = guarded == ["none", "none", "cooler 77", "none", "quit Mail.app"]
         review.append(("busy-group-protected", o3, "\(guarded)"))
         review.append(("busy-group-options", o1, "kinds \(kinds); recommended \(opts.map(\.recommended)); cooled skipped \(skipped.map(kindOf))"))
@@ -558,7 +558,7 @@ extension Fixture {
         // groups' own options follow, none recommended, and a tools cooler for a group it slows is left out as a copy;
         // with neither, See what's busy stays the recommended option (Wait is never in the list: each card has a clock)
         // and the card says nothing here can be slowed
-        func cg(_ name: String, _ key: pid_t, _ cores: Double, app: Bool = true, front: Bool = false, macOS: Bool = false, held: Bool = false,
+        func queueGroup(_ name: String, _ key: pid_t, _ cores: Double, app: Bool = true, front: Bool = false, macOS: Bool = false, held: Bool = false,
                 busy: Bool = false, tools: Bool = false) -> Watcher.BusyGroup {
             var x = Watcher.BusyGroup(name: name, cores: cores, started: tools, macOS: macOS)
             if app { x.app = (key, "/Applications/\(name).app") }
@@ -566,29 +566,29 @@ extension Fixture {
             return x
         }
         func targets(_ f: Fix?) -> [Int32: [Int32]]? { if case .coolerBusiest(let t)? = f?.kind { return t }; return nil }
-        let front = cg("Claude", 1, 2.5, front: true), mac = cg("StorageManagementService", 2, 0.55, app: false, macOS: true)
-        let drive = cg("Google Drive", 3, 0.3, app: false), photos = cg("Photos", 4, 0.8), dropbox = cg("Dropbox", 5, 1.5)
-        let sound = cg("Spotify", 6, 0.9, busy: true), prot = cg("Forcepoint", 7, 0.9, held: true), done = cg("Zoom", 8, 0.9)
+        let front = queueGroup("Claude", 1, 2.5, front: true), mac = queueGroup("StorageManagementService", 2, 0.55, app: false, macOS: true)
+        let drive = queueGroup("Google Drive", 3, 0.3, app: false), photos = queueGroup("Photos", 4, 0.8), dropbox = queueGroup("Dropbox", 5, 1.5)
+        let sound = queueGroup("Spotify", 6, 0.9, busy: true), prot = queueGroup("Forcepoint", 7, 0.9, held: true), done = queueGroup("Zoom", 8, 0.9)
         let q_mine = Watcher.BusyGroup.cooler([dropbox, photos, drive])
         let o4 = targets(q_mine) == [5: [1005, 2005], 4: [1004, 2004], 1003: [1003, 2003]] && q_mine?.recommended == true && q_mine?.title == "Run the busiest programs cooler"
             && q_mine?.consequence == "They finish later and make less heat. Nothing is closed or lost, and you can undo this."
             // the front app, macOS's own, protected, in use, and already slowed are skipped, and the next in line is taken
             && targets(Watcher.BusyGroup.cooler([front, mac, prot, sound, dropbox, photos], cooledApps: [])) == [5: [1005, 2005], 4: [1004, 2004]]
             && targets(Watcher.BusyGroup.cooler([dropbox, photos], cooledApps: [5])) == nil
-            && targets(Watcher.BusyGroup.cooler([dropbox, photos, drive, done, cg("Mail", 9, 0.9)])).map { Set($0.keys) } == [5, 4, 1003]
+            && targets(Watcher.BusyGroup.cooler([dropbox, photos, drive, done, queueGroup("Mail", 9, 0.9)])).map { Set($0.keys) } == [5, 4, 1003]
             // from the whole list: the first three groups have none, the fourth has
             && targets(Watcher.BusyGroup.cooler([front, mac, prot, dropbox])) == [5: [1005, 2005]]
             && targets(Watcher.BusyGroup.cooler([front, mac, prot, sound, done, photos, dropbox])) != nil
             // the floor: 0.9 core between them is too little, a whole core is enough
-            && Watcher.BusyGroup.cooler([cg("A", 10, 0.5), cg("B", 11, 0.4)]) == nil && Watcher.BusyGroup.cooler([cg("A", 10, 0.5), cg("B", 11, 0.5)]) != nil
-        let withClick = Watcher.queueFixes([dropbox, photos, cg("Claude's tools", 12, 0.6, tools: true)], cooledApps: [], now: now)
-        let ownAlone = Watcher.queueFixes([front, cg("Slack", 13, 0.5)], cooledApps: [], now: now)
+            && Watcher.BusyGroup.cooler([queueGroup("A", 10, 0.5), queueGroup("B", 11, 0.4)]) == nil && Watcher.BusyGroup.cooler([queueGroup("A", 10, 0.5), queueGroup("B", 11, 0.5)]) != nil
+        let withClick = Watcher.queueFixes([dropbox, photos, queueGroup("Claude's tools", 12, 0.6, tools: true)], cooledApps: [], now: now)
+        let ownAlone = Watcher.queueFixes([front, queueGroup("Slack", 13, 0.5)], cooledApps: [], now: now)
         let nothing = Watcher.queueFixes([front, mac, drive], cooledApps: [], now: now)
-        let twin = Watcher.queueFixes([cg("Terminal", 20, 1.2, tools: true)], cooledApps: [], now: now)
-        func rec(_ f: [Fix]) -> [String] { f.filter(\.recommended).map(\.id) }
-        let o5 = withClick.first?.id == "cooler-busiest" && rec(withClick) == ["cooler-busiest"] && withClick.map(\.id).suffix(2) == ["busy", "wait"]
-            && withClick.contains { $0.id == "quit-4" } && rec(ownAlone) == ["quit-13"] && ownAlone.map(\.id) == ["quit-13", "busy", "wait"]
-            && rec(nothing) == ["busy"] && nothing.map(\.id) == ["busy", "wait"]
+        let twin = Watcher.queueFixes([queueGroup("Terminal", 20, 1.2, tools: true)], cooledApps: [], now: now)
+        func recommendedIDs(_ f: [Fix]) -> [String] { f.filter(\.recommended).map(\.id) }
+        let o5 = withClick.first?.id == "cooler-busiest" && recommendedIDs(withClick) == ["cooler-busiest"] && withClick.map(\.id).suffix(2) == ["busy", "wait"]
+            && withClick.contains { $0.id == "quit-4" } && recommendedIDs(ownAlone) == ["quit-13"] && ownAlone.map(\.id) == ["quit-13", "busy", "wait"]
+            && recommendedIDs(nothing) == ["busy"] && nothing.map(\.id) == ["busy", "wait"]
             // a tools cooler for a group the click slows is a copy of it: left out
             && twin.map(\.id) == ["cooler-busiest", "busy", "wait"]
         let q_quiet = Watcher.warmCard(busiest: nil, memoryFull: false, together: [front, mac, drive], queue: (21, 8), now: now)
@@ -603,7 +603,7 @@ extension Fixture {
         // the app in front may have no regular app above it (a menu bar utility): it is the front, so never slowed; and
         // the card claims nothing can be slowed only when that is so, not when the group is slowed already
         let noApp = Watcher.busyGroups([Watcher.BusyProgram(pid: 500, name: "Launcher", cores: 1.5, app: nil), Watcher.BusyProgram(pid: 501, name: "Other", cores: 0.5, app: nil)], front: 500)
-        let slowedAlready = Watcher.warmCard(busiest: nil, memoryFull: false, together: [cg("Xcode", 9, 1.2, tools: true)], queue: (21, 8), cooledApps: [9], now: now)
+        let slowedAlready = Watcher.warmCard(busiest: nil, memoryFull: false, together: [queueGroup("Xcode", 9, 1.2, tools: true)], queue: (21, 8), cooledApps: [9], now: now)
         let o8 = noApp.map(\.front) == [true, false] && Watcher.BusyGroup.cooler(noApp) == nil
             && !slowedAlready.explanation.contains("no program here that it may slow")
         review.append(("queue-click-front-and-claim", o8, "front \(noApp.map(\.front)) \(slowedAlready.explanation)"))
@@ -680,12 +680,12 @@ extension Fixture {
         let outer = Process()
         outer.executableURL = URL(fileURLWithPath: "/bin/sh")
         outer.arguments = ["-c", "/bin/sh -c 'while [ ! -f \(go) ]; do /bin/sleep 0.1; done; /usr/bin/tail -f /dev/null & wait' & /usr/bin/tail -f /dev/null & /usr/bin/tail -f /dev/null & wait"]
-        func pri(_ p: pid_t?) -> Int { p.flatMap(Proc.schedulingPriority) ?? -1 }
+        func priority(_ p: pid_t?) -> Int { p.flatMap(Proc.schedulingPriority) ?? -1 }
         // a stand-in's own children once each runs its program: `tails` tails and `shells` shells (its waiting loop's sleep
         // not counted). By program, not by count: a child just forked runs the shell until it becomes a tail, so a count
         // alone took it for the tool's shell. Waited for, never read after a fixed pause; what is there after 3 seconds
         // otherwise, so the check fails with what it found
-        func kidsOnce(_ parent: pid_t, tails: Int, shells: Int) -> [pid_t] {
+        func waitForChildren(_ parent: pid_t, tails: Int, shells: Int) -> [pid_t] {
             let deadline = Date().addingTimeInterval(3)
             var kids: [pid_t] = []
             repeat {
@@ -701,13 +701,13 @@ extension Fixture {
         // up to over half a second on a very busy Mac), and a slowed tool on a very busy Mac can take more than 3 seconds to start
         // it at all; either failed these checks. A tail that never reads slowed is handed back after the 60 seconds, so the
         // check still fails
-        func laterTail(of parent: pid_t?) -> pid_t? {
+        func waitForTail(of parent: pid_t?) -> pid_t? {
             guard let parent else { return nil }
             let deadline = Date().addingTimeInterval(60)
             var tail: pid_t?
             repeat {
                 tail = Proc.children(of: parent).first { Proc.path($0) == "/usr/bin/tail" }
-                if (0...4).contains(pri(tail)) { break }
+                if (0...4).contains(priority(tail)) { break }
                 usleep(20_000)
             } while Date() < deadline
             return tail
@@ -717,7 +717,7 @@ extension Fixture {
             // the stand-in app and everything it started, the tools it outlives included, on every path
             defer { Fixture.end(outer) }
             let o = outer.processIdentifier
-            let kids = kidsOnce(o, tails: 2, shells: 1)                                        // the inner shell and two tails
+            let kids = waitForChildren(o, tails: 2, shells: 1)                                        // the inner shell and two tails
             let busyTool = kids.first { Proc.path($0) != "/usr/bin/tail" }          // the inner shell
             let tails = kids.filter { Proc.path($0) == "/usr/bin/tail" }
             let idle = tails.first, protectedTool = tails.dropFirst().first
@@ -727,23 +727,23 @@ extension Fixture {
             let set: (pid_t, Bool) -> Bool = { wt.setBackground($0, $1) }          // the watcher's own, with its refusals
             let r = store.slow(app: o, name: "Test", bundle: "/nonexistent.app", members: [busyTool, protectedTool, getpid()].compactMap { $0 }, set: set)   // the selftest itself isn't under the app
             FileManager.default.createFile(atPath: go, contents: nil)
-            let laterChild = laterTail(of: busyTool)
-            let slowedNow = (pri(busyTool), pri(laterChild), pri(idle), pri(protectedTool), pri(o))
+            let laterChild = waitForTail(of: busyTool)
+            let slowedNow = (priority(busyTool), priority(laterChild), priority(idle), priority(protectedTool), priority(o))
             // a sample: the idle tail becomes busy, so it joins
             _ = store.keepUp(busy: [idle].compactMap { $0 }, set: set)
-            let idleAfterSample = pri(idle)
+            let idleAfterSample = priority(idle)
             // Speed up, with the later child held by something else
             let back = store.release(app: o, set: set, heldElsewhere: Set([laterChild].compactMap { $0 }))
             usleep(200_000)
-            let afterUndo = (pri(busyTool), pri(laterChild), pri(idle))
+            let afterUndo = (priority(busyTool), priority(laterChild), priority(idle))
             // slowed again, then the app quits: its tools outlive it, and the next sample releases them
             _ = store.slow(app: o, name: "Test", bundle: "/nonexistent.app", members: [busyTool].compactMap { $0 }, set: set)
             let saved = store.all.count
             kill(o, SIGKILL); outer.waitUntilExit()
             usleep(200_000)
-            let orphanedBefore = pri(busyTool)
+            let orphanedBefore = priority(busyTool)
             let notes = store.keepUp(busy: [], set: set)
-            let orphanedAfter = pri(busyTool), orphanChildAfter = pri(laterChild)     // what it started is released too
+            let orphanedAfter = priority(busyTool), orphanChildAfter = priority(laterChild)     // what it started is released too
             // a crash: a record saved in one store is released by a fresh one reading the same place
             let suite = "com.coolhead.selftest.tools.\(getpid())"
             let defaults = UserDefaults(suiteName: suite)
@@ -753,12 +753,12 @@ extension Fixture {
             var crashOK = false
             if Fixture.start(self2) {
                 defer { Fixture.end(self2) }
-                let t = kidsOnce(self2.processIdentifier, tails: 1, shells: 0).first
+                let t = waitForChildren(self2.processIdentifier, tails: 1, shells: 0).first
                 _ = before.slow(app: self2.processIdentifier, name: "Crash", bundle: "/nonexistent.app", members: [t].compactMap { $0 }, set: set)
-                let slowedBeforeCrash = pri(t)
+                let slowedBeforeCrash = priority(t)
                 ToolsCooler(defaults: defaults).releaseAll(set: set)
                 usleep(200_000)
-                crashOK = slowedBeforeCrash <= 4 && pri(t) > 4 && ToolsCooler(defaults: defaults).all.isEmpty
+                crashOK = slowedBeforeCrash <= 4 && priority(t) > 4 && ToolsCooler(defaults: defaults).all.isEmpty
             }
             defaults?.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(atPath: dir)
@@ -784,7 +784,7 @@ extension Fixture {
             // the stand-in app and everything it started, its orphaned grandchild included, on every path
             defer { Fixture.end(app2) }
             let a = app2.processIdentifier
-            let kids = kidsOnce(a, tails: 1, shells: 1)                                        // the inner shell and a tail
+            let kids = waitForChildren(a, tails: 1, shells: 1)                                        // the inner shell and a tail
             let tool = kids.first { Proc.path($0) != "/usr/bin/tail" }, other = kids.first { Proc.path($0) == "/usr/bin/tail" }
             let w2 = Watcher()
             w2.protects = { $0 == other ? .macOS : Protected.reason(pid: $0) }
@@ -793,7 +793,7 @@ extension Fixture {
             let s2 = ToolsCooler(defaults: nil)
             _ = s2.slow(app: a, name: "Edge", bundle: "/nonexistent.app", members: [tool, other].compactMap { $0 }, set: set)
             FileManager.default.createFile(atPath: go3, contents: nil)
-            let grandchild = laterTail(of: tool)
+            let grandchild = waitForTail(of: tool)
             _ = s2.keepUp(busy: [other].compactMap { $0 }, set: set)                   // records the inherited grandchild
             _ = s2.keepUp(busy: [other].compactMap { $0 }, set: set)
             let refusedTries = other.map { calls[$0] ?? 0 } ?? -1                       // once, in slow; never again
@@ -806,7 +806,7 @@ extension Fixture {
             let refusedRelease = s2.release(app: a, set: { _, _ in false })
             let stillListed = s2.all.count == 1
             let allowed = s2.release(app: a, set: set)
-            let grandchildAfter = pri(grandchild)
+            let grandchildAfter = priority(grandchild)
             w2.protects = { Protected.reason(pid: $0) }
             _ = w2.setBackground(other ?? 0, false)
             var raceOK = false
@@ -818,23 +818,23 @@ extension Fixture {
             app4.arguments = ["-c", "/usr/bin/tail -f /dev/null & /usr/bin/tail -f /dev/null & wait"]
             if Fixture.start(app4) {
                 defer { Fixture.end(app4) }
-                let a4 = app4.processIdentifier, pair = kidsOnce(a4, tails: 2, shells: 0).sorted()
+                let a4 = app4.processIdentifier, pair = waitForChildren(a4, tails: 2, shells: 0).sorted()
                 let s4 = ToolsCooler(defaults: nil)
                 let slowed4 = s4.slow(app: a4, name: "Partly", bundle: "/nonexistent.app", members: pair, set: set)
                 let refuseFirst: (pid_t, Bool) -> Bool = { p, on in p == pair.first && !on ? false : set(p, on) }
                 let partly = s4.release(app: a4, set: refuseFirst)
                 let releasingNow = s4.all.first?.releasing == true
                 let notes4 = s4.keepUp(busy: pair, set: refuseFirst)          // the second tool is busy, yet isn't slowed again
-                let secondStaysBack = pri(pair.last) > 4, firstStillSlow = pri(pair.first) <= 4
+                let secondStaysBack = priority(pair.last) > 4, firstStillSlow = priority(pair.first) <= 4
                 let notes4b = s4.keepUp(busy: pair, set: set)                  // now allowed: the rest goes back, the record goes
                 // a release in the middle of a sample: the second tool, which that sample slows as it turns busy, goes
                 // back at once, so nothing is left slowed unlisted
                 let s5 = ToolsCooler(defaults: nil)
                 let slowed5 = s5.slow(app: a4, name: "Race", bundle: "/nonexistent.app", members: Array(pair.prefix(1)), set: set)
                 _ = s5.keepUp(busy: Array(pair.suffix(1)), set: set, heldElsewhere: [], beforeRelock: { _ = s5.release(app: a4, set: set) })
-                raceOK = slowed5.slowed == 1 && pri(pair.first) > 4 && pri(pair.last) > 4 && s5.all.isEmpty
+                raceOK = slowed5.slowed == 1 && priority(pair.first) > 4 && priority(pair.last) > 4 && s5.all.isEmpty
                 partlyOK = pair.count == 2 && slowed4.slowed == 2 && partly?.back == 1 && partly?.failed == 1 && releasingNow
-                    && secondStaysBack && firstStillSlow && pri(pair.first) > 4 && s4.all.isEmpty && notes4.isEmpty && notes4b.isEmpty
+                    && secondStaysBack && firstStillSlow && priority(pair.first) > 4 && s4.all.isEmpty && notes4.isEmpty && notes4b.isEmpty
             }
             // a saved record that can't be read: dropped, and said why
             let suite2 = "com.coolhead.selftest.tools2.\(getpid())"
@@ -870,13 +870,13 @@ extension Fixture {
         // tasks ready now, from macOS's one-minute average, which it updates every 5 seconds: steady work reads as itself,
         // a burst's height is gone within a tick of its end though the average still reads high, no figure on the first
         // reading or after a gap past a minute, and this Mac's own reading works
-        func kernel(_ steps: [(seconds: Int, tasks: Double)]) -> [(at: Double, average: Double)] {
+        func loadAverages(_ steps: [(seconds: Int, tasks: Double)]) -> [(at: Double, average: Double)] {
             var avg = 0.0, t = 0, out: [(Double, Double)] = []
             let f = exp(-5.0 / 60)
             for st in steps { for _ in 0..<(st.seconds / 5) { avg = avg * f + st.tasks * (1 - f); t += 5; out.append((Double(t), avg)) } }
             return out
         }
-        let run = kernel([(120, 8), (60, 66), (60, 8)])
+        let run = loadAverages([(120, 8), (60, 66), (60, 8)])
         let rq = ReadyQueue()
         var seen: [Double: Double] = [:]
         for (at, average) in run where Int(at) % 10 == 0 { if let n = rq.add(average: average, now: t0.addingTimeInterval(at)) { seen[at] = n } }
@@ -944,23 +944,23 @@ extension Fixture {
     static func hardwarePageSamples(_ now: Date) -> [(String, Card)] { warmLiveSamples(now).map { ($0.0, $0.1.card) } }
     /// The same, as the panel shows them, so a screenshot's title and snowflake follow the card (see PanelView).
     static func warmLiveSamples(_ now: Date) -> [(String, LiveCard)] {
-        func g(_ name: String, _ cores: Double, pid: pid_t? = nil, app: String? = nil, tools: Bool = false, front: Bool = false,
+        func busyGroup(_ name: String, _ cores: Double, pid: pid_t? = nil, app: String? = nil, tools: Bool = false, front: Bool = false,
                browser: Bool = false, macOS: Bool = false) -> Watcher.BusyGroup {
             var x = Watcher.BusyGroup(name: name, cores: cores, started: pid != nil && tools, macOS: macOS)
             if let pid, let app { x.app = (pid, app) }
             x.tools = tools; x.front = front; x.browser = browser
             return x
         }
-        let claude = g("Claude", 2.9, pid: 100, app: "/Applications/Claude.app", tools: true)
-        let slack = g("Slack", 0.6, pid: 200, app: "/Applications/Slack.app")
-        let nehelper = g("nehelper", 0.5, macOS: true)
+        let claude = busyGroup("Claude", 2.9, pid: 100, app: "/Applications/Claude.app", tools: true)
+        let slack = busyGroup("Slack", 0.6, pid: 200, app: "/Applications/Slack.app")
+        let nehelper = busyGroup("nehelper", 0.5, macOS: true)
         let together = [claude, slack, nehelper]
-        let filling = [g("Claude", 6.2, pid: 100, app: "/Applications/Claude.app", tools: true),
-                       g("Brave Browser", 1.2, pid: 300, app: "/Applications/Brave Browser.app", front: true, browser: true),
-                       g("Slack", 0.5, pid: 200, app: "/Applications/Slack.app"), nehelper]
-        let chrome = [g("Terminal", 4.1, pid: 400, app: "/System/Applications/Utilities/Terminal.app", tools: true),
-                      g("Google Chrome", 2.4, pid: 500, app: "/Applications/Google Chrome.app", front: true, browser: true),
-                      g("nehelper", 0.6, macOS: true)]
+        let filling = [busyGroup("Claude", 6.2, pid: 100, app: "/Applications/Claude.app", tools: true),
+                       busyGroup("Brave Browser", 1.2, pid: 300, app: "/Applications/Brave Browser.app", front: true, browser: true),
+                       busyGroup("Slack", 0.5, pid: 200, app: "/Applications/Slack.app"), nehelper]
+        let chrome = [busyGroup("Terminal", 4.1, pid: 400, app: "/System/Applications/Utilities/Terminal.app", tools: true),
+                      busyGroup("Google Chrome", 2.4, pid: 500, app: "/Applications/Google Chrome.app", front: true, browser: true),
+                      busyGroup("nehelper", 0.6, macOS: true)]
         var mac = MacState(); mac.thermal = "fair"; mac.memoryPressure = "normal"; mac.cores = 8
         let busiest = [("Terminal", 0.4), ("bash", 0.38), ("nehelper", 0.3), ("mds_stores", 0.2)]
         let forms: [(String, Double, [Watcher.BusyGroup], Double?)] = [("warm-calm", 0.18, together, nil), ("warm-together", 0.66, together, 6.0),

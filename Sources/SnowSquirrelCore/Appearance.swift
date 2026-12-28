@@ -36,7 +36,7 @@ public enum AppearanceChoice: String, CaseIterable {
         return img
     }
 
-    public static func drawing(dark: Bool, highContrast: Bool) -> NSAppearance.Name {
+    public static func appearanceName(dark: Bool, highContrast: Bool) -> NSAppearance.Name {
         switch (dark, highContrast) {
         case (false, false): return .aqua
         case (true, false): return .darkAqua
