@@ -44,7 +44,7 @@ export function kindOf(ext) {
   return 'other';
 }
 
-export function canPause(ext, selfId) {
+export function isOtherExtension(ext, selfId) {
   return ext.type === 'extension' && ext.id !== selfId;
 }
 
@@ -73,7 +73,7 @@ export function columns(exts, safeList, selfId, open = new Set()) {
   const on = [];
   const rest = [];
   for (const e of exts) {
-    if (!canPause(e, selfId)) continue;
+    if (!isOtherExtension(e, selfId)) continue;
     const row = { id: e.id, name: e.name, kind: kindOf(e), enabled: e.enabled, open: open.has(e.id), everySite: runsOnEverySite(e) };
     (isAlwaysOn(e, safeList) ? on : rest).push(row);
   }
@@ -93,7 +93,7 @@ export function move(safeList, id, toAlwaysOn) {
 // Which extensions to turn off now: on, not kept on, ones Chrome lets the person turn off, and none with
 // its own tabs open (withOpenTabs).
 export function restPlan(exts, safeList, selfId, open = new Set()) {
-  return exts.filter((e) => canPause(e, selfId) && e.enabled && !isAlwaysOn(e, safeList) && !open.has(e.id)).map((e) => e.id);
+  return exts.filter((e) => isOtherExtension(e, selfId) && e.enabled && !isAlwaysOn(e, safeList) && !open.has(e.id)).map((e) => e.id);
 }
 
 // Rested extensions come back when no reason to rest is left. reasons: { session, memory }.
