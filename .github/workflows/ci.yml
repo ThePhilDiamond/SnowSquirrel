@@ -1,0 +1,47 @@
+# Builds the command-line tool and the app, and runs every recorded example, on each push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces that pull request's earlier run, so old runs do not hold Macs.
+# Every push to main has a group of its own, so none replaces another.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check VERSION, the app and CHANGELOG.md agree
+        run: scripts/check-version.sh
+      - name: Check the app's addresses and update key are only in the edition
+        run: scripts/check-edition.sh
+      - name: Build
+        run: swift build -c release
+      - name: Check every recorded example gives the card it should
+        run: .build/release/coolhead selftest
+      - name: Package the app
+        run: scripts/build-app.sh
+      # the store zip, unsigned: there's no signing key here, and the size doesn't depend on it
+      - name: Package Snow Squirrel for Chrome
+        run: scripts/package-extension.sh
+      - name: Check the app and Snow Squirrel for Chrome together are within their size limit
+        run: .build/release/coolhead size "build/Snow Squirrel.app" build/snow-squirrel-for-chrome-*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cool-Head-app
+          path: build/Snow Squirrel.app
+          retention-days: 14
+      # a few minutes of the app itself: within its limits with the panel closed, from launch, and its figures with the
+      # panel open and closed after a brief open (scripts/check-overhead.sh)
+      - name: Run the app and check it stays within its own limits
+        run: scripts/check-overhead.sh
+        timeout-minutes: 10

@@ -1,0 +1,391 @@
+/* Snow Squirrel for Chrome: the popup, the setup page, and the preview. Built from the design renders, with
+   Cool blue (docs/BRAND.md) where the renders used orange, since that color was chosen after them.
+   Each token is light-dark(light, dark), so one list serves both modes.
+   Contrast for every pair is checked in test/contrast.test.js (WCAG 2.2 AA: 4.5:1 text, 3:1 edges and icons). */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#FFFFFF, #232323);
+  --text: light-dark(#262626, #E8E8E8);
+  --muted: light-dark(#4D4D4D, #B8B8B8);
+  --card: light-dark(#F6F6F6, #303030);
+  --edge: light-dark(#E3E3E3, #474747);          /* decorative only */
+  --control: light-dark(#8A8A8A, #8C8C8C);       /* a control's edge: 3:1 or more on bg, card, and wash */
+  --fill: light-dark(#FFFFFF, #3A3A3A);
+  --fill-hover: light-dark(#F0F0F0, #444444);
+  --group: light-dark(#EBEBEB, #3A3A3A);
+  --chip: light-dark(#ECECEC, #3D3D3D);
+  --accent: light-dark(#1769D1, #4A9EFF);        /* Cool blue: text, icons, focus, and fills */
+  --accent-soft: light-dark(#E8F0FB, #1C2B3F);   /* blue at about 10%: the chosen level, the session card */
+  --tint: light-dark(#D1E1F6, #1A3759);          /* tonal: a main button when another is recommended, a clear blue */
+  --tint-hover: light-dark(#C2D7F3, #20416A);
+  --tint-edge: light-dark(#5585CC, #4F7FC0);     /* its edge: 3:1 or more on bg and card, as a control's */
+  --on-accent: light-dark(#FFFFFF, #1A1A1A);     /* white on blue in light, near-black on blue in dark */
+  --danger: light-dark(#B3261E, #FF8A80);        /* Close, and the warning */
+  --linked: light-dark(#1E7A35, #5FD283);        /* the working-together icon */
+  --wash-warn: light-dark(#FDF8EC, #3A3424);     /* status yellow at 10%: memory tight */
+  --wash-good: light-dark(#EFF9EF, #26322A);     /* status green: memory fine */
+  --wash-bad: light-dark(#FDEEEE, #3D2626);      /* status red: memory very tight */
+  --wash-none: light-dark(#F2F2F2, #2C2C2C);     /* not working with Snow Squirrel */
+  --drip: light-dark(#2F86C9, #6CB8F0);
+  --focus: var(--accent);
+  --tool-open: light-dark(#0F4FA8, #1D5BB5);   /* deep Cool blue behind the open tool, white on it */
+}
+:root.light { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+body { font: 13px/1.38 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+/* no word left alone on a last line ("105 tabs asleep. Each wakes when you click / it."): Chrome moves a word down
+   to keep two on it */
+body { text-wrap: pretty; }
+svg { flex: none; }
+.ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Chrome caps a popup at 600 px: the band and the level bar stay put; the middle scrolls. */
+.popup { position: relative; width: 360px; max-height: 600px; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+.popup > header, .popup > footer { flex: none; }
+.popup > main { scroll-padding-block: 8px 32px;   /* a control scrolled into view clears the edge, and the fade over the bottom 28px when more is below */ flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; scrollbar-width: thin; }
+.popup > main.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), rgba(0, 0, 0, 0.25)); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), rgba(0, 0, 0, 0.25)); }
+
+/* the top band: the level's wash, as in the app */
+.band { padding: 10px 16px 14px; border-bottom: 1px solid var(--edge); background: var(--wash-none); }
+.tone-warn { background: var(--wash-warn); }
+.tone-good { background: var(--wash-good); }
+.tone-bad { background: var(--wash-bad); }
+.tone-none { background: var(--wash-none); }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); min-height: 28px; }
+.brand b { color: var(--text); font-weight: 600; }
+.link { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--text); }
+.link .ico { color: var(--linked); }
+.link.off .ico { color: var(--muted); }
+.brand .iconbtn { margin-right: -6px; }
+.brand .link + .iconbtn { margin-left: 2px; }
+.brand > b + .iconbtn { margin-left: auto; }
+.status { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.status h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.status p { margin: 0; color: var(--muted); }
+.flake { width: 40px; height: 44px; color: var(--text); }
+.flake .drip { fill: var(--drip); stroke: none; }
+
+.middle { padding: 14px max(0px, calc(16px - var(--sbw, 0px))) 16px; display: flex; flex-direction: column; gap: 12px; }
+.middle > * { flex-shrink: 0; }
+.lede { color: var(--muted); margin: 0; }
+.lede.strong { color: var(--text); }
+
+/* buttons */
+button { font: inherit; color: inherit; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 0 10px;
+  border: 1px solid var(--control); border-radius: 6px; background: var(--fill); color: var(--text); font-weight: 500; cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--fill-hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; min-height: 36px; border-radius: 9px; font-size: 14px; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.primary[disabled] { background: var(--fill); border-color: var(--control); color: var(--muted); cursor: default; filter: none; }
+/* tonal: a card's main button when another is recommended; the same size as primary, tinted, so none looks switched off */
+.btn.tonal { background: var(--tint); border-color: var(--tint-edge); color: var(--text); font-weight: 600; min-height: 36px; border-radius: 9px; font-size: 14px; }
+.btn.tonal:hover { background: var(--tint-hover); }
+.btn.wide { width: 100%; }
+.btn.tall { min-height: 32px; }
+.btn.danger { color: var(--danger); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--accent); font-weight: 600; padding: 0 6px; }
+.btn.pressed { background: var(--accent-soft); border: 1.5px solid var(--accent); color: var(--text); font-weight: 600; }
+.btn.pressed .ico { color: var(--accent); }
+.iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.iconbtn:hover { background: var(--fill-hover); color: var(--text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* cards, radius 10 with the edge, as the app's Ink.card */
+.card { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 12px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.card .head { display: flex; align-items: flex-start; gap: 8px; }
+.card .head h2 { flex: 1; }
+.card p { margin: 6px 0 0; }
+.card.session { background: var(--accent-soft); }
+.note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+
+/* a section header: the app's One click and Do it yourself group line, in capitals as there */
+.group { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--group);
+  font-size: 12px; text-align: left; color: var(--text); cursor: pointer; }
+.group .cap { font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.group .count { color: var(--muted); }
+.group .chev { margin-left: auto; color: var(--muted); }
+.group .ico.lead { width: 14px; height: 14px; }
+.section-body { padding: 8px 2px 0; }
+
+/* tab rows */
+.tabs { list-style: none; margin: 0; padding: 0; }
+.tab { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--edge); }
+.tab:first-child { border-top: 0; }
+.tab.slim { padding: 6px 0; }
+.fav { width: 20px; height: 20px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #FFFFFF; flex: none; margin-top: 1px; overflow: hidden; }
+.fav img { width: 16px; height: 16px; }
+.fav.img { background: transparent; }
+.tabmain { flex: 1; min-width: 0; }
+.tabtitle { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the title as the button that shows the tab: plain text with an arrow, underlined on hover */
+button.tabtitle.show { display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 0; border: 0; background: none;
+  color: var(--text); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+button.tabtitle.show .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.tabtitle.show svg { flex: none; width: 12px; height: 12px; color: var(--muted); }
+button.tabtitle.show:hover .name { text-decoration: underline; }
+button.tabtitle.show:hover svg { color: var(--accent); }
+/* duplicates: each page with how many copies would close; after, what closed */
+.why.heavy { color: var(--text); }
+/* the toolbar icon picker: a name, then the icon at each level, in columns under the level names */
+.iconhead, .iconrow { display: grid; grid-template-columns: 1fr 52px 52px 52px; align-items: center; }
+.iconhead { margin-top: 6px; font-size: 11px; color: var(--muted); text-align: center; }
+.iconrow { width: 100%; margin-top: 6px; padding: 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.iconrow.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.iconrow .iconname { display: flex; flex-direction: column; }
+.iconrow .iconname .why { font-size: 12px; color: var(--muted); }
+.iconpic { width: 22px; height: 22px; justify-self: center; }
+.duplist { list-style: none; margin: 8px 0; padding: 0; }
+.duplist li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.duplist li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duplist li .why { flex: none; color: var(--muted); font-size: 12px; }
+.card .head h2 svg { width: 16px; height: 16px; color: var(--accent); vertical-align: -2px; margin-right: 6px; }
+.card p.failed { display: flex; gap: 6px; align-items: flex-start; font-weight: 600; }
+.card p.failed svg { color: var(--danger); flex: none; margin-top: 2px; }
+/* option cues, as Snow Squirrel's: what a card's main option does, top right in small capitals with an icon, in the text
+   color (status colors never mean "click here"); and the recommended option's line under a thin rule */
+.impact { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text); white-space: nowrap; }
+.impact .ico { width: 12px; height: 12px; stroke-width: 1.8; }
+.card .recline { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--edge); font-size: 12px; color: var(--muted); }
+.tabline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.reason { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 5px; border-radius: 10px; background: var(--chip); font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.reason .ico { width: 13px; height: 13px; }
+.acts { display: inline-flex; gap: 4px; margin-left: auto; flex: none; }
+.acts .btn { padding: 0 8px; font-size: 12px; }
+.warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--danger); font-size: 12px; }
+.warn .ico { color: var(--danger); width: 14px; height: 14px; margin-top: 1px; }
+.why { display: block; font-size: 12px; color: var(--muted); }
+
+/* the tick list for Start a session: a real checkbox, visually hidden; the row shows its state and focus */
+.pick { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.pick + .pick { border-top: 1px solid var(--edge); border-radius: 0; }
+.pick.framed { border: 1px solid var(--control); border-radius: 8px; }
+.pick:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.box { width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid var(--control); background: var(--fill); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--on-accent); }
+.pick input:checked + .box { background: var(--accent); border-color: var(--accent); }
+.box .ico { width: 12px; height: 12px; stroke-width: 2.4; visibility: hidden; }
+.pick input:checked + .box .ico { visibility: visible; }
+.sub { font-size: 12px; font-weight: 600; letter-spacing: 0.5px; color: var(--muted); margin: 4px 0 2px; text-transform: uppercase; }
+.more { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; }
+.screenhead { display: flex; align-items: center; gap: 8px; }
+.screenhead .iconbtn.back { margin: 0 -2px 0 -6px; color: var(--text); }   /* the arrow lines up with the text below it */
+.screenhead .iconbtn { margin-right: -6px; }
+.screenhead h2 { flex: 1; font-size: 15px; margin: 0; }
+
+/* the bottom bar, with the same wash as the top, as in the app: each tool is an icon over its name; the open one is
+   white on Cool blue. */
+.bottom { border-top: 1px solid var(--edge); padding: 6px 10px 8px; }
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.tool { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; padding: 6px 4px 5px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+.tool:hover { background: var(--fill-hover); }
+.tool .ico { width: 20px; height: 20px; stroke-width: 1.5; }
+.toolicon { position: relative; display: inline-flex; }
+.tool.open { background: var(--tool-open); color: #FFFFFF; }
+.badge { position: absolute; top: -5px; right: -11px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.tool.open .badge { background: #FFFFFF; color: var(--tool-open); }
+/* the effort choices: a row each, its name and what it does; the chosen one in Cool blue's wash, with a check */
+
+/* with a tool open, a pill under the band's title goes back home, as in Snow Squirrel; the whole band goes back too */
+.band.goes-home { cursor: pointer; }
+.pill { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 3px 10px 3px 6px; border: 1px solid var(--control); border-radius: 999px; background: var(--fill); color: var(--text); font: 600 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+.pill .ico { width: 13px; height: 13px; stroke-width: 2; }
+.pill:hover { background: var(--fill-hover); }
+
+/* Protected's two parts, Tabs and Extensions, each under a clear heading */
+.parthead { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 4px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+.part:first-of-type .parthead { margin-top: 8px; padding-top: 0; border-top: 0; }
+.parthead .count { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.pinned { border-top: 1px solid var(--edge); padding: 12px 16px 14px; background: var(--bg); }
+.pinned .note { margin-top: 6px; }
+
+.field { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; }
+.field input { display: block; width: 100%; margin-top: 4px; min-height: 32px; padding: 0 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--fill); color: var(--text); font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.row .btn.primary, .row .btn.tonal { font-size: 13px; min-height: 32px; border-radius: 7px; }
+.divider { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--edge); }
+
+/* settings */
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.choice input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.choice b { display: block; font-weight: 600; }
+.ext { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--edge); }
+.ext:first-child { border-top: 0; }
+.ext .tabmain { min-width: 0; }
+
+/* the setup page, opened once in a tab */
+.page { max-width: 560px; margin: 48px auto; padding: 0 24px; font-size: 14px; }
+.page h1 { font-size: 22px; margin: 16px 0 8px; }
+.page .logo { width: 64px; height: 64px; }
+.page .card + .card { margin-top: 12px; }
+.page ol.steps { margin: 8px 0; padding-left: 20px; }
+.page ol.steps li { margin: 6px 0; }
+/* the setup answer: a tinted box with a check, in place of the buttons */
+.page .confirm { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 15px; }
+.page .confirm svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--accent); }
+.page .confirm.off { border-color: var(--control); background: var(--fill); }
+.page .confirm.off svg { color: var(--muted); }
+.page .address { word-break: break-all; }
+.page .address a { color: var(--accent); }
+.page .card { margin-top: 20px; }
+.page .card h2 { font-size: 16px; }
+
+/* the welcome (setup page): fits one laptop screen, how to use it across the top and the two choices below; each
+   section's heading is larger than the step titles inside it, so the three sections read apart at a glance */
+.page.welcome { max-width: 960px; margin: 32px auto; }
+.welcome .top { display: flex; gap: 16px; align-items: center; }
+.welcome .top .logo { width: 56px; height: 56px; flex: none; }
+.welcome .top h1 { margin: 0 0 4px; }
+.welcome .card { padding: 16px 18px; }
+.welcome .card h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.welcome .card.how { margin-top: 20px; }
+.welcome .step-row { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 24px; }
+.welcome .step-row h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.welcome .step-row p { margin: 4px 0 0; }
+.welcome .step-n { color: var(--accent); }
+.welcome .optional { color: var(--muted); font-weight: 400; }
+.welcome .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.welcome .choices > .card { margin-top: 0; }
+.welcome .row { margin-top: 12px; }
+.welcome .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--control); border-radius: 999px; padding: 1px 8px; }
+@media (max-width: 760px) {
+  .welcome .step-row { grid-auto-flow: row; gap: 12px; }
+  .welcome .choices { grid-template-columns: 1fr; }
+}
+
+/* no motion in the popup; if any is added, it stops for people who ask for less motion */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Settings: each keyboard shortcut, as Chrome shows it */
+.keys { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; margin: 8px 0 4px; }
+.keys dt { font-size: 13px; }
+.keys dd { margin: 0; }
+.keys kbd { font: 600 13px/1 system-ui, sans-serif; padding: 6px 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--fill); }
+.keys .muted { color: var(--muted); font-size: 13px; }
+
+/* Moving a suspender's tabs */
+.card.migrate h2 { margin-bottom: 6px; }
+.card.migrate p { margin: 6px 0; }
+.card.migrate .warnline { font-weight: 600; }
+.card.migrate progress { width: 100%; height: 8px; accent-color: var(--accent); margin: 8px 0 4px; }
+.laternote { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--text); }
+
+.sitelist { list-style: none; margin: 6px 0 0; padding: 0; }
+
+/* Saved windows: the folder's whole name under the field, each saved window's row, and the question under a row */
+.savedas { font-size: 12px; color: var(--muted); margin: 6px 0 0; overflow-wrap: anywhere; }
+/* Save and close pressed: in the button's place and at its height, a bar while saving, then a tick once saved */
+.saving { min-height: 36px; margin-top: 10px; display: flex; flex-direction: column; justify-content: center; border-radius: 8px; }
+.saving progress { display: block; width: 100%; height: 6px; accent-color: var(--accent); margin: 0 0 6px; }
+.saving p { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; }
+.saving .ico { width: 16px; height: 16px; flex: none; color: var(--accent); stroke-width: 2.2; margin-top: 1px; }
+.field input[readonly] { color: var(--muted); }
+.savedwin .tabmain { flex: 1; }
+.savedwin .acts { display: flex; gap: 6px; flex: none; }
+.savedwin .iconbtn.bin { color: var(--muted); }
+.savedwin .iconbtn.bin:hover { color: var(--danger); }
+.savedwin.asking { margin: 0 -8px; padding: 7px 8px; border-radius: 8px; border-top-color: transparent; }
+.savedwin.asking + .savedwin { border-top-color: transparent; }
+.savedwin.asking.reopen { background: var(--accent-soft); }
+.savedwin.asking.remove { background: var(--fill); }
+.savedwin.asking .why { color: var(--text); }
+.btn.danger.solid { background: var(--danger); border-color: var(--danger); color: light-dark(#FFFFFF, #2B0A07); font-weight: 600; }   /* white on the light red, near black on the dark one: 4.5 to 1 either way */
+
+/* Save this window: the dialog its Tools row opens over the popup (the veil fills .popup, not the
+   page, which can be wider than the popup). A lighter edge marks the dialog on the dark veil, where a shadow can't. */
+.veil { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; padding: 14px; overflow-y: auto; background: rgba(0, 0, 0, .38); }
+.dialog { width: 100%; min-width: 0; margin: auto 0; padding: 14px 16px 12px; border-radius: 12px; background: var(--bg); color: var(--text);
+  border: 1px solid light-dark(transparent, #5A5A5A); box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+.dialog .lede { margin: 6px 0 10px; }
+.dialog .btn.wide { margin-top: 10px; }
+.dialog .note { margin: 8px 0 0; }
+.warn span { min-width: 0; overflow-wrap: anywhere; }   /* a long address in a warning wraps inside its box */
+
+/* the version, its own line at the top of About */
+.card p.version { font-weight: 600; color: var(--text); margin-bottom: 4px; }
+
+/* ---- the band without its title: the link to Snow Squirrel as an icon in the corner ---- */
+.band { position: relative; padding-top: 14px; }
+.band .status { margin-top: 0; }
+.band h1 { padding-right: 30px; }
+.iconbtn.corner { position: absolute; top: 8px; right: 10px; }
+.iconbtn.corner .ico { width: 18px; height: 18px; color: var(--linked); }
+.iconbtn.corner.off .ico { color: var(--muted); }
+.linkline { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; }
+.linkline .ico { color: var(--linked); }
+.linkline.off .ico { color: var(--muted); }
+
+/* ---- the tools on home: one card, a row a tool, a chevron on the two that open more ---- */
+.lcard { border: 1px solid var(--edge); border-radius: 12px; background: var(--card); overflow: hidden; }
+.lrow { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; color: var(--text); padding: 7px 12px; text-align: left; cursor: pointer; font: 13px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lrow + .lrow { border-top: 1px solid var(--edge); }
+.lrow:hover { background: var(--fill-hover); }
+.lrow .lico { display: inline-flex; flex: none; width: 18px; justify-content: center; }
+.lrow .lmain, .sugrow .lmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lrow .lname, .sugrow .lname { font-weight: 600; }
+.lrow .lwhy, .sugrow .lwhy { font-size: 11.5px; color: var(--muted); }
+.lrow .lchev, .sugrow .lchev { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.lrow.on { background: var(--tint); }
+/* The card clips what is drawn outside its rounded edge, so a row's focus ring (the page's, 2 px outside) was cut to
+   slivers. Here it is drawn inside the row; the first and last rows take the card's inside curve, which the ring follows. */
+.lcard > .lrow:focus-visible { outline-offset: -2px; }
+.lcard > .lrow:first-child { border-radius: 11px 11px 0 0; }
+.lcard > .lrow:last-child { border-radius: 0 0 11px 11px; }
+/* Merge's choice, open in the list under its row: no card edge of its own, the list's dividers frame it */
+.lcard .mergepanel { border: 0; border-top: 1px solid var(--edge); border-radius: 0; background: var(--bg); }
+.lcard .mergepanel + .lrow { border-top: 1px solid var(--edge); }
+.lrow.rec .lname { color: var(--accent); }
+/* what a tool just did, with Undo */
+.toolsaid { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: -4px 2px 0; font-size: 12px; color: var(--text); }
+.linkbtn { flex: none; border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--accent); font: 600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+.linkbtn:hover { background: var(--fill-hover); }
+/* the suggestions row */
+.sugrow { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); color: var(--text); padding: 9px 12px; text-align: left; cursor: pointer; font: 13px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.sugrow:hover { background: var(--fill-hover); }
+.sugrow .sugn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 12px; }
+
+/* ---- Effort, above the bottom bar, and the same pill of choices for Appearance in Settings (.choices; .pill is the
+   band's way home) ----
+   every choice fills the pill's height, so each one's curve sits the pill's 3 px inside its edge */
+.effortbar { padding: 2px 4px 8px; }
+.efflabel { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.choices { display: grid; grid-template-columns: 1fr 1fr 1.25fr 1fr; padding: 3px; border: 1px solid var(--control); border-radius: 999px; background: var(--card); }
+.choices.three { grid-template-columns: 1fr 1.25fr 1fr; }
+/* Appearance: System set apart as Auto is, then Light and Dark; each its icon beside its name */
+.choices.even { grid-template-columns: 1.15fr 1fr 1fr; }
+.choices.even button { flex-direction: row; gap: 5px; }
+.choices.even .ico { width: 14px; height: 14px; }
+.choices button { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: var(--muted); font: 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 5px 0; min-height: 24px; border-radius: 999px; cursor: pointer; }
+.choices button:hover { color: var(--text); }
+/* Auto, and Appearance's System, the defaults, which follow something else: contents centred in a box of their own,
+   a faint fill that stays when another is chosen, so the default's place still shows, and a divider after, 3:1 on the
+   pill */
+.choices .auto { flex-direction: row; gap: 4px; margin-right: 7px; background: light-dark(rgba(0,0,0,0.06), rgba(255,255,255,0.085)); }
+.choices .auto::after { content: ''; position: absolute; right: -5px; top: 5px; bottom: 5px; width: 1.5px; border-radius: 1px; background: var(--control); }
+.choices .auto .ico { width: 13px; height: 13px; }
+.choices.even .auto .ico { width: 14px; height: 14px; }
+/* between the levels: short, thin dividers, 3:1 on the pill, hidden beside the one chosen */
+.choices .step + .step::before { content: ''; position: absolute; left: 0; top: 30%; bottom: 30%; width: 1px; background: var(--control); }
+.choices .step.on::before, .choices .step.on + .step::before { display: none; }
+/* chosen: white on the deep blue of the bottom bar's open tool, 7:1 on the pill in light; in dark, which the deep blue
+   meets at 2:1, with an edge in the accent, 5:1 */
+.choices button.on { background: var(--tool-open); color: #FFFFFF; font-weight: 600; box-shadow: inset 0 0 0 1px light-dark(var(--tool-open), var(--accent)); }
+/* with forced colors (Windows' contrast themes), which drop fills and shadows, the chosen one keeps an outline */
+@media (forced-colors: active) { .choices button.on { outline: 2px solid Highlight; outline-offset: -2px; } }
+.choices button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.pips { display: flex; gap: 3px; height: 3px; }
+.pips i { display: block; width: 12px; height: 3px; border-radius: 2px; background: light-dark(#9A9A9A, #8A8A8A); }
+.choices button.on .pips i { background: currentColor; }
+.efflines { display: grid; margin: 5px 2px 0; }
+.efflines > .effline { grid-area: 1 / 1; margin: 0; }
+.effline { font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+.effline.room { visibility: hidden; }
+.effline.preview { font-style: italic; }
+.effline b { color: var(--text); font-weight: 600; }
+@media (forced-colors: active) { .lcard > .lrow:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }

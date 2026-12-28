@@ -1,0 +1,11 @@
+{
+  "name": "snow-squirrel-for-chrome",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "node --test",
+    "test:browser": "node tools/run-browser-tests.mjs",
+    "measure:load": "node tools/measure-load.mjs"
+  }
+}
