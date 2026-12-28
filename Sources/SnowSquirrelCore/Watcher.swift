@@ -2370,10 +2370,6 @@ public final class Watcher {
         }
         tracks = tracks.filter { seen.contains($0.key) }
         settleTracks(gpuTimes: gpuTimes, dt: dt, me: me, now: now)
-        // whether macOS is preparing an update, and whether that is what keeps the chip busy (see SoftwareUpdating)
-        let programs = tracks.compactMap { pid, tr in pid == me ? nil : Proc.path(pid).map { (path: $0, cores: tr.cores) } }
-        state.updateUnderway = SoftwareUpdating.underway(programs)
-        state.updateBehind = SoftwareUpdating.behind(programs)
         // Snow Squirrel's own figures, for its watch of itself, at every sample, light or full: what set this stretch aside is
         // known here (its tasks, the first look, a CPU limit it holds); a window open is known on the main thread. The
         // first look is over before any light sample (it is a reason for a full one), so `lookWasOver` holds for those.
@@ -2386,6 +2382,11 @@ public final class Watcher {
             DispatchQueue.main.async { [weak self] in self?.addSelf(time: time, usage: u, gpu: mine, aside: aside, asideCPU: asideCPU) }
         }
         guard full else { return }
+        // whether macOS is preparing an update, and whether that is what keeps the chip busy (see SoftwareUpdating)
+        let programs = tracks.compactMap { pid, tr in pid == me ? nil : Proc.path(pid).map { (path: $0, cores: tr.cores) } }
+        state.updateUnderway = SoftwareUpdating.underway(programs)
+        state.updateBehind = state.updateUnderway && SoftwareUpdating.behind(programs, chipCores: state.chipLoad.map { $0 * Double(state.cores) },
+            otherGraphics: tracks.contains { pid, tr in pid != me && tr.gpu >= GPU.busyShare })
         // while anything is limited: what plays sound and what downloads, so a limited app runs freely meanwhile
         if !limiter.isEmpty {
             let playing = BusyWith.playingNow()
@@ -2456,7 +2457,7 @@ public final class Watcher {
                           syncFeed: feed, agent: agent, backupFeed: backup, disguise: disguise, background: bg, apps: apps, batteryCards: batteryCards,
                           asleep: tr.asleep, signing: signing, memoryGrowth: growth) }
             guard c.state != .quiet else { continue }
-            c = SoftwareUpdating.explaining(c, path: e.path, mac: state)
+            c = SoftwareUpdating.explaining(c, path: e.path, mac: state, lowPriority: bg?.cool == true)
             // something with an every-time rule: the card says so, and doesn't offer Run it cooler again
             if let k = Trust.key(e), CoolerRules.contains(k) { c = c.underRule(app: CoolerRules.isApp(k)) }
             // running cooler wasn't enough: a unit with CPU limits offers one here, and once one is set says where it is;

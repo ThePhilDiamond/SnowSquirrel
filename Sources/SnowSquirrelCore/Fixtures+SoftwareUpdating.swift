@@ -36,9 +36,9 @@ extension Fixture {
     }
 
     private static func note(free: Double = 200, perHour: Double = 8, hours: Double = 1, running: Bool = true,
-                             warnings: [LiveCard] = [], now: Date) -> [LiveCard] {
+                             warnings: [LiveCard] = [], writers: [StorageWatch.Writer] = [], now: Date) -> [LiveCard] {
         SoftwareUpdating.storageCards(warnings, points: readings(free: free, perHour: perHour, hours: hours, now: now),
-                                      serviceRunning: running, now: now)
+                                      serviceRunning: running, writers: writers, now: now)
     }
 
     static func softwareUpdatingChecks(_ now: Date) -> [(String, Bool, String)] {
@@ -58,17 +58,23 @@ extension Fixture {
         let cases: [(String, [(path: String, cores: Double)], Bool, Bool)] = [
             ("service idle", [p(brainPath, 0), p("/Applications/Xcode.app/x", 3)], true, false),
             ("service busy", [p(brainPath, 1), p("/usr/libexec/logd", 0.2)], true, true),
-            ("daemon working", [p(daemonPath, 0.5)], true, true),
+            ("daemon working", [p(daemonPath, 0.5)], true, false),
+            ("daemon at a core", [p(daemonPath, 1)], true, true),
             ("daemon checking", [p(daemonPath, 0.3), p(assetsPath, 2)], false, false),
             ("helpers alone", [p(assetsPath, 2)], false, false),
             ("half is the update", [p(brainPath, 1), p("/Applications/a", 1)], true, true),
             ("under half", [p(brainPath, 1), p("/Applications/a", 1.1)], true, false),
             ("with its helper", [p(brainPath, 0.2), p(assetsPath, 1), p("/Applications/a", 1)], true, true),
-            ("too little to matter", [p(brainPath, 0.4)], true, false),
+            ("under a core", [p(brainPath, 0.9)], true, false),
             ("nothing", [], false, false),
         ]
         let wrong = cases.filter { SoftwareUpdating.underway($0.1) != $0.2 || SoftwareUpdating.behind($0.1) != $0.3 }
-        review.append(("update-blamed-only-when-it-is-the-work", wrong.isEmpty, wrong.isEmpty ? "\(cases.count) cases" : "wrong: \(wrong.map(\.0))"))
+        // programs too short-lived to measure show only in the chip's load, and the graphics chip uses no core
+        let service = [p(brainPath, 1.2)]
+        let elsewhere = !SoftwareUpdating.behind(service, chipCores: 8) && SoftwareUpdating.behind(service, chipCores: 2)
+            && !SoftwareUpdating.behind(service, chipCores: 2, otherGraphics: true)
+        review.append(("update-blamed-only-when-it-is-the-work", wrong.isEmpty && elsewhere,
+                       wrong.isEmpty ? "\(cases.count) cases; other work counted: \(elsewhere)" : "wrong: \(wrong.map(\.0))"))
 
         // the update's own card says when it ends, and gives the reason only on a warm or slow Mac that the update keeps busy
         let cool = explained("softwareupdated", daemonPath, mac(behind: true), now: now)
@@ -84,6 +90,17 @@ extension Fixture {
         let long = Card.make(.sample(name: "softwareupdated", path: daemonPath, start: now.addingTimeInterval(-4 * 3600), cores: 1),
                              now: now, busySince: now.addingTimeInterval(-4 * 3600))
         review.append(("update-card-past-its-time-still-says-when-it-ends", long.explanation.contains("less than 2 hours") && long.explanation.contains(ends), long.explanation))
+
+        // never cut by the explanation's limit of 3 sentences, and never for heat that is not the update's
+        let longCard = SoftwareUpdating.explaining(long.adding(evidence: "It runs at low priority, so it makes little heat."), path: daemonPath,
+                                                   mac: mac(behind: true, thermal: "fair"))
+        var charging = mac(behind: true, thermal: "fair"); charging.charging = true; charging.batteryWatts = 30
+        let notHeat = [explained("softwareupdated", daemonPath, charging, now: now),
+                       SoftwareUpdating.explaining(busy("softwareupdated", daemonPath, now: now), path: daemonPath,
+                                                   mac: mac(behind: true, thermal: "fair"), lowPriority: true)]
+        review.append(("update-reason-kept-and-only-for-its-own-heat",
+                       longCard.explanation.contains("The update is probably why your Mac is warm.") && notHeat.allSatisfy { !$0.explanation.contains("probably why") },
+                       longCard.explanation))
 
         // a helper's card names the update only during one
         let during = explained("mobileassetd", assetsPath, mac(behind: false), now: now)
@@ -103,7 +120,9 @@ extension Fixture {
         let shown = note(now: now)
         let quiet: [(String, [LiveCard])] = [("not running", note(running: false, now: now)), ("not falling", note(perHour: 0, now: now)),
                                              ("rising", note(perHour: -8, now: now)), ("barely falling", note(perHour: 1, now: now)),
-                                             ("low", note(free: 29, now: now))]
+                                             ("low", note(free: 29, now: now)),
+                                             ("your own download", note(writers: [.init(name: "Downloader", pid: 9, path: "/Applications/Downloader.app/x",
+                                                                                        bytes: 6_000_000_000)], now: now))]
         let warned = note(free: 60, perHour: 8, hours: 4, now: now)
         let warning = StorageWatch.cards(readings(free: 60, perHour: 8, hours: 4, now: now), now: now)
         let kept = SoftwareUpdating.storageCards(warning, points: readings(free: 60, perHour: 8, hours: 4, now: now), serviceRunning: true, now: now)

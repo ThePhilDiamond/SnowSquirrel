@@ -63,7 +63,8 @@ final class StorageReader {
         cards = StorageWatch.cards(history.points, folders: folders.growth(), writers: fall.map { writes.writers(since: $0.since) } ?? [],
                                    buildData: low ? Leftovers.buildDataSize(now: now) : nil, update: update, now: now)
         // no warning, but storage falls while macOS prepares an update: a calm note says why
-        cards = SoftwareUpdating.storageCards(cards, points: history.points, serviceRunning: preparing, now: now)
+        cards = SoftwareUpdating.storageCards(cards, points: history.points, serviceRunning: preparing, folders: folders.growth(),
+                                              writers: run.map { writes.writers(since: $0.since) } ?? [], now: now)
         if let free = history.points.last?.free, folders.due(run, free: free, now: now) { scan(now: now) }
     }
 
