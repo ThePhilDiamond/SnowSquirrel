@@ -26,8 +26,12 @@ extension Fixture {
         want(night, "Up: 10 hours 44 minutes, since yesterday at \(Fmt.clock(night))")
         want(early, "Up: 2 hours 44 minutes, since \(Fmt.clock(early))")
         want(older, "Up: 2 days, 10 hours, since \(Fmt.day(older)) at \(Fmt.clock(older))")
-        want(ago(3 * 86400 + 3600), "Up: 3 days, 1 hour, since \(Fmt.day(ago(3 * 86400 + 3600))) at \(Fmt.clock(ago(3 * 86400 + 3600)))")
-        want(ago(2 * 86400), "Up: 2 days, since \(Fmt.day(ago(2 * 86400))) at \(Fmt.clock(ago(2 * 86400)))")
+        // the day and time are worked out first: written inline, some compilers give up on the line
+        let hourOver = ago(3 * 86400 + 3600), even = ago(2 * 86400)
+        let hourOverDay: String = Fmt.day(hourOver), hourOverClock: String = Fmt.clock(hourOver)
+        let evenDay: String = Fmt.day(even), evenClock: String = Fmt.clock(even)
+        want(hourOver, "Up: 3 days, 1 hour, since \(hourOverDay) at \(hourOverClock)")
+        want(even, "Up: 2 days, since \(evenDay) at \(evenClock)")
         if NerdyStuff.upLine(boot: .distantPast, now: morning) != nil { bad.append("a line with no start time") }
         // the lines a copied card starts with: from the start time given, and from `kern.boottime` when none is
         let given = NerdyStuff.yourMac(MacState(), now: morning, installs: [], boot: night)
