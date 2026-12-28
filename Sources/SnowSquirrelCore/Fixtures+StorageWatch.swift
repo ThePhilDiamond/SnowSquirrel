@@ -1,7 +1,8 @@
 import Foundation
 
-/// Checks for the storage card (see StorageWatch.swift): a fall needs 3 hours, every hour falling, and 2 GB; steps and
-/// sleep are left out of the rate; the card shows only while the rate reaches the almost-full line within 3 days, or
+/// Checks for the storage card (see StorageWatch.swift): a fall needs 3 hours, every hour falling, and 2 GB, or 1 hour
+/// and 20 GB when storage would be low within 6 hours (and it stays
+/// until that is more than 9); steps and sleep are left out of the rate; the card shows only while the rate reaches the almost-full line within 3 days, or
 /// once storage is low; and a cause is named only when a folder grew, or a program wrote, at least half the fall.
 extension Fixture {
     static let gb: Double = 1_000_000_000
@@ -147,6 +148,84 @@ extension Fixture {
             if c.nerdy == nil { bad.append("\(id): no Nerdy stuff") }
         }
         review.append(("storage-words", bad.isEmpty, bad.isEmpty ? "\(made.count) cards follow the template" : bad.joined(separator: "; ")))
+
+        // showing after 1 hour is only for storage that would be low within 6 hours. A real case: 31 GB in 1 hour 27
+        // minutes with 330 GB free (macOS preparing an update), low about 14 hours later, shows nothing
+        let download = storagePoints(hours: 87.0 / 60, perHour: 31 / (85.0 / 60), endFree: 330, now: now)
+        // either side of 6 hours at 25 GB an hour (150 GB of room); under the line, the low card keeps the fall
+        let past = S.fall(storagePoints(hours: 1, perHour: 25, endFree: 180.1, now: now))
+        let inside = S.fall(storagePoints(hours: 1, perHour: 25, endFree: 179.9, now: now))
+        let below = S.fall(storagePoints(hours: 1, perHour: 21, endFree: 25, now: now))
+        let r7 = S.fall(download) == nil && S.cards(download, now: now).isEmpty && past == nil && inside != nil && below != nil
+        review.append(("storage-fast-needs-low-soon", r7, "31 GB in 1 h 25 with 330 GB free: \(fallText(S.fall(download))); 6 hours and a little: \(fallText(past)); a little under: \(fallText(inside)); under the line: \(fallText(below))"))
+
+        // the pace for those 6 hours is the faster of the run's average and the last hour's: a slow fall that speeds up
+        // is not hidden by its average, and a fast one does not drop out as it slows
+        func paced(_ parts: [(hours: Double, perHour: Double)], endFree: Double) -> [S.Point] {
+            var free = endFree, back = 0.0
+            var out = [S.Point(at: now, free: UInt64(free * gb))]
+            for part in parts.reversed() {
+                for _ in 0..<Int((part.hours * 12).rounded()) {
+                    free += part.perHour / 12; back += 300
+                    out.append(.init(at: now.addingTimeInterval(-back), free: UInt64((free * gb).rounded())))
+                }
+            }
+            return out
+        }
+        let faster = S.fall(paced([(1, 1), (1, 30)], endFree: 180))
+        let slower = S.fall(paced([(1, 40), (0.5, 10)], endFree: 190))
+        // readings a little under 5 minutes apart put 13 in the last hour: its pace is still 25 GB an hour, not 27
+        let jitter = (0...14).map { i -> S.Point in
+            .init(at: now.addingTimeInterval(-Double(14 - i) * 299.99), free: UInt64(((185 + 25 * Double(14 - i) / 12) * gb).rounded()))
+        }
+        // an early card's forecast uses the pace that made it show; what fell stays the average, on the low card too
+        let early = (faster?.pace ?? 0) / gb
+        let headline = S.cards(paced([(1, 1), (1, 30)], endFree: 180), now: now).first?.card.headline ?? "no card"
+        let lowWords = S.cards(paced([(1, 10), (1, 60)], endFree: 25), now: now).first?.card.explanation ?? "no card"
+        let rPace = abs(early - 30) < 0.5 && abs((faster?.perHour ?? 0) / gb - 15.5) < 0.5 && abs((slower?.pace ?? 0) / gb - 30) < 0.5 && S.fall(jitter) == nil
+            && headline.contains("by about 30 GB an hour") && lowWords.contains("by about 35 GB an hour")
+        review.append(("storage-fast-pace", rPace, "1 GB then 30 GB an hour: \(fallText(faster)); 40 GB then 10 GB an hour: \(fallText(slower)); 25 GB an hour, readings 299.99 seconds apart, 6.2 hours away: \(fallText(S.fall(jitter))) | \(headline) | \(lowWords)"))
+
+        // once shown, it stays while the line is under 9 hours away, so an uneven pace near 6 hours does not make it come
+        // and go. Only a showing in the same run counts: after a pause long enough to end the run, the 6 hours apply again
+        let stays = S.fall(paced([(1, 30), (1, 18)], endFree: 190))          // 5.9 hours at 1 hour, 6.7 now
+        let neverOn = S.fall(paced([(1, 24), (1, 24)], endFree: 190))        // never under 6 hours, 6.7 now
+        let goes = S.fall(paced([(1, 30), (1, 4)], endFree: 190))            // shown at 1 hour, 9.4 hours now
+        let paused = S.fall(paced([(1, 30), (1.5, 0), (1, 22)], endFree: 180))   // shown before the pause, 6.8 now
+        // a showing worked out from readings before this run does not count, though its time falls inside it
+        let earlier = S.fall(paced([(80.0 / 60, 60), (55.0 / 60, 45), (70.0 / 60, 0), (40.0 / 60, 10), (20.0 / 60, 60)], endFree: 203.1))
+        review.append(("storage-fast-stays", stays != nil && neverOn == nil && goes == nil && paused == nil && earlier == nil,
+                       "shown, then 6.7 hours: \(fallText(stays)); never under 6, 6.7 hours: \(fallText(neverOn)); shown, then 9.4 hours: \(fallText(goes)); shown before a pause, 6.8 hours: \(fallText(paused)); shown only with readings before the run: \(fallText(earlier))"))
+
+        // when a card first shows, reading by reading, for the cases storage is known to take (notes: a runaway, a slow
+        // leak, a log loop, a large download), in minutes awake from the start of the fall; -1 is never
+        func firstCard(start: Double, _ parts: [(hours: Double, perHour: Double)]) -> Int {
+            var free = start, readings = [S.Point(at: now, free: UInt64(free * gb))], minute = 0
+            for part in parts {
+                for _ in 0..<Int((part.hours * 12).rounded()) {
+                    free = max(0, free - part.perHour / 12); minute += 5
+                    let at = now.addingTimeInterval(Double(minute) * 60)
+                    readings.append(.init(at: at, free: UInt64((free * gb).rounded())))
+                    if !S.cards(readings, now: at).isEmpty { return minute }
+                }
+            }
+            return -1
+        }
+        let cases: [(String, Int, Int)] = [
+            ("large download, 330 GB to spare", firstCard(start: 361, [(1.5, 21)]), -1),
+            ("the same, still going after 3 hours", firstCard(start: 361, [(4, 21)]), 180),
+            ("runaway, 270 GB free", firstCard(start: 270, [(2, 135)]), 60),
+            ("runaway, 800 GB free", firstCard(start: 800, [(4, 135)]), 60),
+            ("35 GB an hour, 200 GB free", firstCard(start: 200, [(4, 35)]), 60),
+            ("25 GB an hour, 300 GB free", firstCard(start: 300, [(4, 25)]), 180),
+            ("leak of 2 GB an hour, 80 GB free", firstCard(start: 80, [(8, 2)]), 180),
+            ("log loop, 20 GB a day, 80 GB free", firstCard(start: 80, [(8, 20.0 / 24)]), 180),
+            ("leak of 0.45 GB an hour, 50 GB free", firstCard(start: 50, [(8, 0.45)]), 270),
+            ("15 GB download, 60 GB free", firstCard(start: 60, [(1.25, 12)]), -1),
+            ("8 GB an hour from 40 GB free", firstCard(start: 40, [(3, 8)]), 80),
+        ]
+        let wrong = cases.filter { $0.1 != $0.2 }
+        review.append(("storage-first-card", wrong.isEmpty, cases.map { "\($0.0): \($0.1)\($0.1 == $0.2 ? "" : " (want \($0.2))")" }.joined(separator: "; ")))
         return review
     }
 
