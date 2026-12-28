@@ -175,15 +175,20 @@ extension Fixture {
         let faster = S.fall(paced([(1, 1), (1, 30)], endFree: 180))
         let slower = S.fall(paced([(1, 40), (0.5, 10)], endFree: 190))
         // readings a little under 5 minutes apart put 13 in the last hour: its pace is still 25 GB an hour, not 27
-        let jitter = (0...14).map { i -> S.Point in
-            .init(at: now.addingTimeInterval(-Double(14 - i) * 299.99), free: UInt64(((185 + 25 * Double(14 - i) / 12) * gb).rounded()))
+        let jitter: [S.Point] = (0...14).map { (i: Int) -> S.Point in
+            let back = Double(14 - i)
+            let free: Double = (185 + 25 * back / 12) * gb
+            return S.Point(at: now.addingTimeInterval(-back * 299.99), free: UInt64(free.rounded()))
         }
         // an early card's forecast uses the pace that made it show; what fell stays the average, on the low card too
         let early = (faster?.pace ?? 0) / gb
         let headline = S.cards(paced([(1, 1), (1, 30)], endFree: 180), now: now).first?.card.headline ?? "no card"
         let lowWords = S.cards(paced([(1, 10), (1, 60)], endFree: 25), now: now).first?.card.explanation ?? "no card"
-        let rPace = abs(early - 30) < 0.5 && abs((faster?.perHour ?? 0) / gb - 15.5) < 0.5 && abs((slower?.pace ?? 0) / gb - 30) < 0.5 && S.fall(jitter) == nil
-            && headline.contains("by about 30 GB an hour") && lowWords.contains("by about 35 GB an hour")
+        let average: Double = (faster?.perHour ?? 0) / gb
+        let slowed: Double = (slower?.pace ?? 0) / gb
+        let paces = abs(early - 30) < 0.5 && abs(average - 15.5) < 0.5 && abs(slowed - 30) < 0.5
+        let words = headline.contains("by about 30 GB an hour") && lowWords.contains("by about 35 GB an hour")
+        let rPace = paces && words && S.fall(jitter) == nil
         review.append(("storage-fast-pace", rPace, "1 GB then 30 GB an hour: \(fallText(faster)); 40 GB then 10 GB an hour: \(fallText(slower)); 25 GB an hour, readings 299.99 seconds apart, 6.2 hours away: \(fallText(S.fall(jitter))) | \(headline) | \(lowWords)"))
 
         // once shown, it stays while the line is under 9 hours away, so an uneven pace near 6 hours does not make it come
