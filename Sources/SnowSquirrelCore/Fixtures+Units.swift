@@ -272,12 +272,22 @@ extension Fixture {
         Units.start([])
         let back = [companionCard(now), companionBelowCard(now), busy(), queued()]
         let same = zip(free, back).allSatisfy { text($0) == text($1) } && Units.lists(for: .memory, chrome: .biggest).isEmpty && !follows("test-draft", "slow")
+        // a unit that only offers something leaves the app as with no unit, until another unit joins it
+        final class Offer: OfferUnit { let id = "test-offer" }
+        Units.start([])
+        let offersNone = Units.onlyOffer
+        Units.start([Offer()])
+        let offersAlone = Units.onlyOffer && Units.count == 1
+        Units.start([Offer(), DraftUnit()])
+        let offersMixed = Units.onlyOffer
+        let offers = offersNone && offersAlone && !offersMixed
         return [
             ("units-draft-card", memory && busyOnes && places, "memory: \(pro[0].fixes.map(\.id)), displaced \(pro[0].displaced ?? "none"); busy: \(pro[2].fixes.map(\.id)), queued: \(pro[3].recommended?.id ?? "none"); Chrome \(u.places)"),
             ("units-lists-in-nerdy-stuff", listed, "\(nerdy.suffix(2))"),
             ("units-told-of-memory-and-start", told && passed, "readings \(u.readings.count), starts \(u.starts)"),
             ("units-option-over-time", follow, "\(u.followed)"),
             ("units-option-traits", traits && standing, "cues \(traits); stands among the card's own, or beside them \(standing)"),
+            ("units-offer-only", offers, "none \(offersNone), an offer alone \(offersAlone), beside another \(offersMixed)"),
             ("units-draft-none-in-free", same, "the cards with no unit are as before one joined \(same)"),
         ]
     }
