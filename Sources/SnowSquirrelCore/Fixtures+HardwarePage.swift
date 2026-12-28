@@ -217,22 +217,42 @@ extension Fixture {
             && HardwarePage.running(thermal: "serious", signs: fullHidden, fans: nil).meaning == "Apps and programs are using all of your Mac's memory, so everything is slower."
         review.append(("hardware-page-running", r1, zip(cases2, states).map { "\($0.0.0) \($0.1.icon): \($0.1.meaning)" }.joined(separator: " | ")))
 
-        // the dials: a step each, never an amount. Chip load by its share over about 30 seconds (Light, Medium from half,
-        // Heavy from 80%; "…" and no needle before a reading), memory by macOS's own pressure (OK, Tight, Full); the needle
-        // in the middle of its level's zone; the labels under them
+        // the top row: a word each, never an amount. Chip by its share over about 30 seconds (Light, Busy from half, Very
+        // busy from 80%, and only Very busy worth watching, never a problem), memory by macOS's own pressure (Fine, Tight,
+        // Full), the bar's length by how serious, and nothing before a reading
         let chips = [0.2, 0.49, 0.5, 0.79, 0.8, 1.0].map { HardwarePage.chip(busy: $0) } + [HardwarePage.chip(busy: nil)]
-        let mems = ["normal", "warning", "critical"].map { HardwarePage.memory(pressure: $0) }
-        let dialTemps = [HardwarePage.heat(chipC: 55, thermal: "nominal"), HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46),
-                     HardwarePage.heat(chipC: 55, thermal: "nominal", driveC: 72)].compactMap { $0 }
-        let chipLevels: [Int] = chips.map { $0.level }, chipWords: [String] = chips.map { $0.text }
-        let memLevels: [Int] = mems.map { $0.level }, memWords: [String] = mems.map { $0.text }
-        let needles: [Double?] = chips.map { $0.needle } + mems.map { $0.needle }
-        let wantNeedles: [Double?] = [1.0 / 6, 1.0 / 6, 0.5, 0.5, 5.0 / 6, 5.0 / 6, nil, 1.0 / 6, 0.5, 5.0 / 6]
-        let labels: [String] = ([chips[0], mems[0]] + dialTemps).map { $0.label }
-        let dg1 = chipLevels == [0, 0, 1, 1, 2, 2, -1] && chipWords == ["Light", "Light", "Medium", "Medium", "Heavy", "Heavy", "…"]
-        let dg2 = memLevels == [0, 1, 2] && memWords == ["OK", "Tight", "Full"] && needles == wantNeedles
-        let dg3 = labels == ["Chip load", "Memory", "Chip temp", "Battery temp", "Drive temp"]
-        review.append(("dial-steps", dg1 && dg2 && dg3, (chips + mems).map { "\($0.label) \($0.text) at \($0.needle.map { String(format: "%.2f", $0) } ?? "none")" }.joined(separator: ", ")))
+        let mems = ["normal", "warning", "critical", "unknown"].map { HardwarePage.memory(pressure: $0) }
+        let heats = [HardwarePage.heat(chipC: 55, thermal: "nominal"), HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46),
+                     HardwarePage.heat(chipC: 55, thermal: "nominal", driveC: 72)]
+        let dg1 = chips.map(\.level) == [0, 0, 0, 0, 1, 1, -1] && chips.map(\.text) == ["Light", "Light", "Busy", "Busy", "Very busy", "Very busy", "…"]
+        let dg2 = mems.map(\.level) == [0, 1, 2, -1] && mems.map(\.text) == ["Fine", "Tight", "Full", "…"]
+        let dg3 = (chips + mems).map(\.fill) == [0.25, 0.25, 0.25, 0.25, 0.62, 0.62, 0, 0.25, 0.62, 1, 0]
+        let dg4 = ([chips[0], mems[0]] + heats).map(\.label) == ["Chip", "Memory", "Temperature", "Battery heat", "Drive heat"]
+        review.append(("top-row-readings", dg1 && dg2 && dg3 && dg4, (chips + mems + heats).map { "\($0.label) \($0.text) level \($0.level) fill \($0.fill)" }.joined(separator: ", ")))
+
+        // verbose mode's figures: the chip's share, memory used of the total, the temperature; none before a reading
+        let gib: UInt64 = 1_073_741_824
+        let figures = [HardwarePage.chip(busy: 0.924).figure, HardwarePage.chip(busy: 1.4).figure, HardwarePage.chip(busy: nil).figure,
+                       HardwarePage.memoryFigure(usedBytes: 9 * gib, totalGB: 16), HardwarePage.memoryFigure(usedBytes: UInt64(15.6 * Double(gib)), totalGB: 16),
+                       HardwarePage.memoryFigure(usedBytes: 200 * gib, totalGB: 192), HardwarePage.memoryFigure(usedBytes: nil, totalGB: 16),
+                       HardwarePage.memoryFigure(usedBytes: gib, totalGB: 0), HardwarePage.heat(chipC: nil, thermal: "fair").figure].map { $0 ?? "none" }
+        review.append(("top-row-figures", figures == ["92% busy", "100% busy", "none", "9 of 16 GB used", "15.6 of 16 GB used", "192 of 192 GB used", "none", "none", "none"],
+                       figures.joined(separator: ", ")))
+
+        // memory used as Activity Monitor counts it: app (anonymous less purgeable), wired, and compressed pages
+        let used = MacState.memoryUsed(anonymous: 100, purgeable: 10, wired: 20, compressor: 5, pageSize: 16_384)
+        let morePurgeable = MacState.memoryUsed(anonymous: 1, purgeable: 10, wired: 20, compressor: 5, pageSize: 16_384)
+        let readHere = MacState.read()
+        let usedHere = readHere.memoryUsedBytes ?? 0
+        review.append(("memory-used", used == 115 * 16_384 && morePurgeable == 25 * 16_384 && usedHere > 0 && Double(usedHere) < readHere.memoryGB * Double(gib),
+                       "used \(used), more purgeable than held \(morePurgeable), this Mac \(usedHere) of \(readHere.memoryGB) GB"))
+
+        // the temperature column always shows: without the chip's temperature, macOS's own step says how warm it is, and
+        // with neither it is empty rather than "Normal"
+        let noChip = ["nominal", "fair", "serious", "critical", "unknown"].map { HardwarePage.heat(chipC: nil, thermal: $0) }
+        review.append(("temperature-without-chip-reading", noChip.map(\.text) == ["Normal", "Warm", "Hot", "Hot", "…"] && noChip.map(\.level) == [0, 1, 2, 2, -1]
+                       && noChip.allSatisfy { $0.label == "Temperature" && $0.figure == nil },
+                       noChip.map { "\($0.text) level \($0.level)" }.joined(separator: ", ")))
 
         // chip load (ChipLoad): busy ticks over all ticks of the readings in about the last 30 seconds, so weighted by
         // time; a moment's spike doesn't move the dial, a sustained load does, a reading over a sliver of time counts for
@@ -278,7 +298,7 @@ extension Fixture {
         l5.add(ticks: k5.c, now: t0)
         feed(l5, k5, [(10, 300, 2.0 / 3)])
         let wrapped = l5.value(now: t0.addingTimeInterval(10)) ?? -1
-        let a1 = empty && baselineOnly && spike == "Light" && sustained == "Heavy" && stale && abs(sliver - 0.45) < 0.001
+        let a1 = empty && baselineOnly && spike == "Light" && sustained == "Very busy" && stale && abs(sliver - 0.45) < 0.001
             && gapIgnored && abs(afterGap - 0.2) < 0.001 && abs(wrapped - 2.0 / 3) < 0.001
         review.append(("chip-load-reading", a1, "baseline only \(baselineOnly), spike \(spike), sustained \(sustained), stale \(stale), sliver \(String(format: "%.4f", sliver)), gap ignored \(gapIgnored), after gap \(String(format: "%.3f", afterGap)), wrapped \(String(format: "%.3f", wrapped))"))
 
@@ -350,11 +370,11 @@ extension Fixture {
             && followedUp?.cards(now: now).contains { $0.id == "hardware-battery-heat" && $0.serious } == true
             && followedDown.map { r in !r.cards(now: now).contains { $0.id == "hardware-battery-heat" } } == true
             && readCool.withLiveBattery(liveCool) == nil && readCool.withLiveBattery(MacState()) == nil
-        let spoken = [HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46)?.spoken ?? "", HardwarePage.chip(busy: 0.9).spoken,
-                      HardwarePage.chip(busy: nil).spoken]
-        let rv = reviewMem == ["Tight", "…", "OK"]
+        let spoken = [HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46).spoken(), HardwarePage.chip(busy: 0.9).spoken(),
+                      HardwarePage.chip(busy: 0.9).spoken(verbose: true), HardwarePage.chip(busy: nil).spoken(verbose: true)]
+        let rv = reviewMem == ["Tight", "…", "Fine"]
             && titles == ["Battery hot", "Running hot", "Battery warm", "Running warm", "Running warm", "none"] && live1
-            && spoken[0].hasPrefix("Battery temp ") && spoken[0].hasSuffix(", hot") && spoken[1] == "Chip load Heavy" && spoken[2] == "Chip load not read yet"
+            && spoken == ["Battery heat Hot", "Chip Very busy", "Chip Very busy, 90% busy", "Chip not read yet"]
         review.append(("dials-review-fixes", rv, "memory \(reviewMem); titles \(titles); live \(live1); spoken \(spoken)"))
 
         // the heat dial: the part nearest its own limit, the chip on a tie; a battery warm while charging is expected
@@ -365,13 +385,13 @@ extension Fixture {
                  HardwarePage.heat(chipC: 75, thermal: "fair", batteryC: 42),                         // a tie, both warm: chip
                  HardwarePage.heat(chipC: 55, thermal: "nominal", driveC: 72),                        // warm drive
                  HardwarePage.heat(chipC: nil, thermal: "nominal", batteryC: 31)]                     // no chip reading
-        let h1 = h.map { $0?.name ?? "none" } == ["Chip temperature", "Battery temperature", "Chip temperature", "Battery temperature", "Chip temperature", "Drive temperature", "Battery temperature"]
-            && h.map { $0?.level ?? -1 } == [0, 2, 0, 1, 1, 1, 0]
-        review.append(("heat-ring-part", h1, h.map { "\($0?.name ?? "none") \($0?.text ?? "") level \($0?.level ?? -1)" }.joined(separator: ", ")))
+        let h1 = h.map(\.name) == ["Chip temperature", "Battery temperature", "Chip temperature", "Battery temperature", "Chip temperature", "Drive temperature", "Battery temperature"]
+            && h.map(\.level) == [0, 2, 0, 1, 1, 1, 0]
+        review.append(("heat-ring-part", h1, h.map { "\($0.name) \($0.text) level \($0.level)" }.joined(separator: ", ")))
         // one heat scale: the chip's dial and the panel's title take the same step from macOS's thermal state, so "Running
         // warm" never sits over a green dial (30 November 2026: fair read "Running warm" beside a green 163°F)
         let steps = ["nominal", "fair", "serious", "critical"]
-        let dial = steps.map { HardwarePage.heat(chipC: 70, thermal: $0)?.level ?? -1 }
+        let dial = steps.map { HardwarePage.heat(chipC: 70, thermal: $0).level }
         let title = steps.map { ["Running warm": 1, "Running hot": 2][HardwarePage.heatTitle(thermal: $0, partHeat: nil) ?? ""] ?? 0 }
         review.append(("heat-dial-matches-title", dial == [0, 1, 2, 2] && dial == title, "dial \(dial), title \(title)"))
         // the Hardware page's tiles on the dial's scales: the chip by macOS's steps, the battery's warmth expected while
@@ -382,7 +402,7 @@ extension Fixture {
         }
         let tileCases = [tileLevels("nominal", battery: 31, charging: false, drive: 34), tileLevels("fair", battery: 42, charging: true, drive: 34),
                          tileLevels("serious", battery: 42, charging: false, drive: 72), tileLevels("critical", battery: 46, charging: true, drive: 34)]
-        let dialCases = [HardwarePage.heat(chipC: 70, thermal: "fair", batteryC: 42, charging: true)?.level, HardwarePage.heat(chipC: 70, thermal: "nominal", batteryC: 42, charging: true)?.level]
+        let dialCases = [HardwarePage.heat(chipC: 70, thermal: "fair", batteryC: 42, charging: true).level, HardwarePage.heat(chipC: 70, thermal: "nominal", batteryC: 42, charging: true).level]
         review.append(("hardware-tiles-match-dial", tileCases == [[0, 0, 0], [1, 0, 0], [2, 1, 1], [2, 2, 0]] && dialCases == [1, 0], "tiles \(tileCases), dial \(dialCases)"))
 
         // warm with no card of its own: the card follows the chip's load, the dial's own number, from the same state as the

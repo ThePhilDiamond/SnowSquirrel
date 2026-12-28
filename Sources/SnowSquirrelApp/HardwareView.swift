@@ -347,11 +347,9 @@ struct RunningStrip: View {
     /// The cards are on screen, with no tool open over them (HardwarePage.Signs.cardsInView).
     var cardsInView = true
     @ObservedObject private var load = PanelReadings.shared
-    /// The dials are a setting, off to start: the snowflake and its words say how the Mac is without them, and someone
-    /// who doesn't know or care what the figures mean gets less clutter.
-    nonisolated static let gaugesKey = "showGauges"
-    @AppStorage(RunningStrip.gaugesKey) private var showGauges = false
-    @AppStorage(Whimsy.key) private var whimsy = false
+    /// Verbose mode (see Verbose): the figures inside the bars.
+    @AppStorage(Verbose.key) private var verboseSetting = false
+    var verbose: Bool { Verbose.isOnOrSnapshot(verboseSetting) }
 
     var snapshot: String? { Snapshot.env["COOLHEAD_SNAPSHOT_RUNNING"] }
     /// In a screenshot, made-up heat (never this Mac's own); nil means this Mac's.
@@ -375,12 +373,16 @@ struct RunningStrip: View {
         signs.cardsInView = cardsInView
         return HardwarePage.running(thermal: RunningStrip.snapshotThermal ?? watcher.mac.thermal, signs: signs, fans: fans)
     }
-    /// The three dials: chip load, memory, and the heat of the part nearest its own limit.
+    /// The three readings: chip, memory, and the heat of the part nearest its own limit.
     var gauges: [HardwarePage.Gauge] {
         // a screenshot's made-up memory follows its cards, so a "memory is tight" card never sits beside a green dial
         let signs = watcher.signs(cards)
-        let memory = signs.memoryCritical ? HardwarePage.memory(pressure: "critical")
-            : signs.memoryTight ? HardwarePage.memory(pressure: "warning") : nil
+        // made-up figures in a screenshot, never this Mac's
+        func made(_ pressure: String, _ gb: Double) -> HardwarePage.Gauge {
+            HardwarePage.memory(pressure: pressure, usedBytes: UInt64(gb * 1_073_741_824), totalGB: 16)
+        }
+        let full = made("critical", 15.6), tight = made("warning", 14), fine = made("normal", 9)
+        let memory = signs.memoryCritical ? full : signs.memoryTight ? tight : nil
         let thermal = RunningStrip.snapshotThermal ?? watcher.mac.thermal
         // made-up chip temperatures in a screenshot; this Mac's own only once Snow Squirrel reads them (see HardwareReport.chipC)
         let chipC: Double? = switch snapshot {
@@ -392,24 +394,25 @@ struct RunningStrip: View {
         }
         let parts = RunningStrip.partTemperatures()
         let heat = HardwarePage.heat(chipC: chipC, thermal: thermal, batteryC: parts.batteryC, charging: parts.charging,
-                                     driveC: parts.driveC).map { [$0] } ?? []
+                                     driveC: parts.driveC)
         switch snapshot {
-        case "hot": return [HardwarePage.chip(busy: 0.62), memory ?? HardwarePage.memory(pressure: "warning")] + heat
-        case "fire": return [HardwarePage.chip(busy: 0.93), memory ?? HardwarePage.memory(pressure: "critical")] + heat
-        case "warm-busy": return [HardwarePage.chip(busy: 0.86), memory ?? HardwarePage.memory(pressure: "normal")] + heat
-        case "warm-medium": return [HardwarePage.chip(busy: 0.66), memory ?? HardwarePage.memory(pressure: "normal")] + heat
-        case "cool-busy": return [HardwarePage.chip(busy: 0.97), memory ?? HardwarePage.memory(pressure: "normal")] + heat
-        case .some: return [HardwarePage.chip(busy: 0.18), memory ?? HardwarePage.memory(pressure: "normal")] + heat
+        case "hot": return [HardwarePage.chip(busy: 0.62), memory ?? tight, heat]
+        case "fire": return [HardwarePage.chip(busy: 0.93), memory ?? full, heat]
+        case "warm-busy": return [HardwarePage.chip(busy: 0.86), memory ?? fine, heat]
+        case "warm-medium": return [HardwarePage.chip(busy: 0.66), memory ?? fine, heat]
+        case "cool-busy": return [HardwarePage.chip(busy: 0.97), memory ?? fine, heat]
+        case "unread": return [HardwarePage.chip(busy: nil), HardwarePage.memory(pressure: "unknown"), HardwarePage.heat(chipC: nil, thermal: "unknown")]
+        case .some: return [HardwarePage.chip(busy: 0.18), memory ?? fine, heat]
         case nil:
-            if PanelView.limitedSnapshot { return [HardwarePage.chip(busy: 0.18), memory ?? HardwarePage.memory(pressure: "normal")] + heat }
-            return [HardwarePage.chip(busy: watcher.mac.chipLoad), HardwarePage.memory(watcher.mac)] + heat
+            if PanelView.limitedSnapshot { return [HardwarePage.chip(busy: 0.18), memory ?? fine, heat] }
+            return [HardwarePage.chip(busy: watcher.mac.chipLoad), HardwarePage.memory(watcher.mac), heat]
         }
     }
 
     /// The battery's and drive's temperatures: the battery's live reading (every 10 seconds, as on the Power page), else
     /// the hardware report's, and the drive's from the report (it changes slowly). Made up in a screenshot: a hot battery
     /// with COOLHEAD_SNAPSHOT_RUNNING=battery or a hardware-battery-hot sample, a warm one with battery-warm or a
-    /// hardware-battery-warm sample, so a sample card never sits under a calmer row. One reading for the heat dial, the
+    /// hardware-battery-warm sample, so a sample card never sits under a calmer row. One reading for the heat bar, the
     /// snowflake, the title, and the menu bar icon, so they never disagree.
     static func partTemperatures() -> (batteryC: Double?, charging: Bool, driveC: Double?) {
         let env = ProcessInfo.processInfo.environment
@@ -429,7 +432,7 @@ struct RunningStrip: View {
         return HardwarePage.partHeat(batteryC: p.batteryC, charging: p.charging, driveC: p.driveC)
     }
 
-    /// The sentence under the status. When the heat dial shows the battery or the drive, it names that part first, so the
+    /// The sentence under the status. When the heat bar shows the battery or the drive, it names that part first, so the
     /// line beside a warm dial never says only "a normal temperature" (that sentence is the chip's).
     func meaning(_ r: HardwarePage.Running) -> String {
         guard let g = gauges.last, g.level > 0, g.name == "Battery temperature" || g.name == "Drive temperature" else { return r.meaning }
@@ -443,23 +446,22 @@ struct RunningStrip: View {
         let r = running
         // the first look with nothing yet needing a look: a faint snowflake and no green (see Watcher.firstLook)
         let looking = watcher.firstLook && level == .good
-        HStack(spacing: 12) {
-            Image(nsImage: Snowflake.image(icon: r.icon, scale: 2.2, appearance: NSAppearance(
-                named: AppearanceChoice.appearanceName(dark: scheme == .dark, highContrast: contrast == .increased))))
-                .opacity(looking ? 0.4 : 1)
-                .accessibilityLabel(looking ? "Taking a first look" : level == .good ? "All good" : level == .warning ? "Needs a look" : "Problem")
-            VStack(alignment: .leading, spacing: 2) {
-                // each part kept whole, so a line breaks only at the "·": "Running hot ·" over "1 needs a look", never "1" over "needs a look"
-                Text(title.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))
-                    .font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text(meaning(r)).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Image(nsImage: Snowflake.image(icon: r.icon, scale: 2.2, appearance: NSAppearance(
+                    named: AppearanceChoice.appearanceName(dark: scheme == .dark, highContrast: contrast == .increased))))
+                    .opacity(looking ? 0.4 : 1)
+                    .accessibilityLabel(looking ? "Taking a first look" : level == .good ? "All good" : level == .warning ? "Needs a look" : "Problem")
+                VStack(alignment: .leading, spacing: 2) {
+                    // each part kept whole, so a line breaks only at the "·": "Running hot ·" over "1 needs a look", never "1" over "needs a look"
+                    Text(title.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))
+                        .font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(meaning(r)).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 6)
-            // the three dials side by side, close together, with no headings: each label says what it is ("Chip load",
-            // "Memory", "Chip temp"), which leaves the sentence beside them room to stay short
-            if showGauges {
-                HStack(spacing: 6) { ForEach(gauges, id: \.name) { gauge($0) } }
-            }
+            Divider()
+            readings
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
         .padding(.trailing, extra)
@@ -474,75 +476,64 @@ struct RunningStrip: View {
         .onDisappear { load.stop() }
     }
 
-    /// A top dial: the drawn dial with Whimsy on, plain words with it off (docs/ANIMATION.md); one reading for VoiceOver.
-    func gauge(_ g: HardwarePage.Gauge) -> some View {
-        Group { if whimsy { dial(g) } else { plainWords(g) } }
+    /// The row under the title: three equal columns, each a part's icon beside its name and word over a bar.
+    var readings: some View {
+        HStack(spacing: 0) {
+            ForEach(gauges, id: \.name) { g in
+                reading(g).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// Narrower than a third of the panel by enough that one column's bar never crowds the next one's icon.
+    static let barSize = CGSize(width: 106, height: 18)
+
+    /// One reading, read as one by VoiceOver. The bar's length and color say how serious it is; the word says it too, so
+    /// color is never the only sign.
+    func reading(_ g: HardwarePage.Gauge) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: g.symbol ?? "questionmark").font(.system(size: 14)).foregroundStyle(Ink.muted).frame(width: 17)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(g.label).font(.system(size: 11)).foregroundStyle(Ink.muted)
+                    Text(g.text).font(.system(size: 12, weight: .semibold))
+                }
+                // never shrunk: "Temperature Normal" is a little wider than its bar, and has the room
+                .lineLimit(1).fixedSize()
+                bar(g)
+            }
+            .frame(width: RunningStrip.barSize.width, alignment: .leading)
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(g.spoken)
+        .accessibilityLabel(g.spoken(verbose: verbose))
         .help(HardwarePage.help(g))
     }
 
-    /// Whimsy off: the part's icon in gray where the dial was, then a dot in the level's color with the word or
-    /// temperature, then the label; centered in the dial's own room, laid out hidden under it, so turning Whimsy on or off
-    /// never changes the row's height.
-    func plainWords(_ g: HardwarePage.Gauge) -> some View {
-        // the dial sets the room; the words sit over it and never change it
-        dial(g).hidden().overlay { plainStack(g) }
+    /// A faint track, a pale fill to the reading's length with a solid strip along its foot, and in verbose mode the
+    /// figure inside. Before the first reading, the empty track.
+    func bar(_ g: HardwarePage.Gauge) -> some View {
+        let size = RunningStrip.barSize, color = RunningStrip.severity(g.level), length = size.width * g.fill
+        return ZStack(alignment: .leading) {
+            Color.primary.opacity(contrast == .increased ? 0.12 : 0.05)
+            color.opacity(0.3).frame(width: length)
+            if verbose, let figure = g.figure {
+                Text(figure).font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(Ink.text)
+                    .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 6).padding(.bottom, 3)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .leading)
+        .overlay(alignment: .bottomLeading) { color.frame(width: length, height: 3) }
+        .clipShape(RoundedRectangle(cornerRadius: 5))
     }
 
-    func plainStack(_ g: HardwarePage.Gauge) -> some View {
-        VStack(spacing: 3) {
-            if let s = Whimsy.plainSymbol(g) { Image(systemName: s).font(.system(size: 18, weight: .regular)).foregroundStyle(Ink.muted).frame(height: 21) }
-            HStack(spacing: 5) {
-                LevelMark(level: g.level)
-                Text(g.text).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(Ink.text).lineLimit(1).fixedSize()
-            }
-            Text(g.label).font(.subheadline).foregroundStyle(Ink.muted).fixedSize()
-        }
-    }
-
-    /// A dial, like a car's temperature gauge: green, yellow, and red zones over the top half, the zone for its level
-    /// full strength and the others faint, each with a border in its own color so all three stay distinct; the needle
-    /// in the middle of the zone (the zone is the step: no position inside it is claimed, see HardwarePage.Gauge); the
-    /// word or temperature under it, and the label under that. Where the needle points carries the level without color.
-    /// Before the first reading, no needle and "…".
-    func dial(_ g: HardwarePage.Gauge) -> some View {
-        let rOut: CGFloat = 23, rIn: CGFloat = 11, needle: CGFloat = 17, center = CGPoint(x: 23, y: 27)
-        func band(_ i: Int) -> Path {
-            Path { p in
-                let a0 = Angle.degrees(180 + 60 * Double(i) + 1.5), a1 = Angle.degrees(180 + 60 * Double(i + 1) - 1.5)
-                p.addArc(center: center, radius: rOut, startAngle: a0, endAngle: a1, clockwise: false)
-                p.addArc(center: center, radius: rIn, startAngle: a1, endAngle: a0, clockwise: true)
-                p.closeSubpath()
-            }
-        }
-        return VStack(spacing: 3) {
-            ZStack {
-                ForEach(0..<3, id: \.self) { i in
-                    band(i).fill(NetworkView.color(i).opacity(i == g.level ? 1 : 0.18))
-                    band(i).stroke(NetworkView.color(i).opacity(i == g.level ? 1 : 0.7), lineWidth: 1)
-                }
-                if let at = g.needle {
-                    Path { p in
-                        let a = Angle.degrees(180 + 180 * at).radians
-                        p.move(to: center)
-                        p.addLine(to: CGPoint(x: center.x + needle * cos(a), y: center.y + needle * sin(a)))
-                    }
-                    .stroke(Color.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    Circle().fill(Color.primary).frame(width: 6, height: 6).position(center)
-                }
-                Text(g.text).font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.6).position(x: 23, y: 41)
-            }
-            .frame(width: 46, height: 46)
-            // the part's icon beside its label, so the heat dial says whose heat it is
-            HStack(spacing: 3) {
-                if let s = g.symbol { Image(systemName: s).font(.system(size: 10, weight: .semibold)) }
-                Text(g.label)
-            }
-            .font(.subheadline).foregroundStyle(Ink.muted).fixedSize()           // grey, like every label: the dial's color carries the level
-        }
+    /// Green, amber, or red by how serious a reading is, each deeper in light so its strip reads against the track.
+    static func severity(_ level: Int) -> Color {
+        let colors: [(light: Int, dark: Int)] = [(0x2E8540, 0x6FD07A), (0xB26A00, 0xF5B942), (0xC62828, 0xFF7A70)]
+        let pair = colors[min(max(level, 0), 2)]
+        return Color(nsColor: NSColor(name: nil) { a in
+            let h = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light
+            return NSColor(srgbRed: CGFloat((h >> 16) & 255) / 255, green: CGFloat((h >> 8) & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
+        })
     }
 }
 

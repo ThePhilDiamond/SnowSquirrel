@@ -236,36 +236,45 @@ public enum HardwarePage {
         return Running(icon: icon, meaning: meaning, fans: fanText)
     }
 
-    /// A dial at the top of the panel: green, yellow, and red zones, the needle in the middle of the zone for its level,
-    /// a word or value under it, and a label. Each dial shows a step, never an amount: the zone is the step, so no
-    /// position inside it is claimed. Chip load (Light, Medium, Heavy), memory as macOS itself judges its pressure (OK,
-    /// Tight, Full), never Activity Monitor's "Memory Used", which is high on any healthy Mac (rule 10 in the research),
-    /// and the heat of the part nearest its own limit, with its temperature.
+    /// A reading in the row under the panel's title: the part's name, a word for how it is doing, and a bar whose length
+    /// and color say how serious that is, never an amount. Chip (Light, Busy, Very busy), memory as macOS itself judges its
+    /// pressure (Fine, Tight, Full), never how much is used, which is high on any healthy Mac (rule 10 in the research),
+    /// and the heat of the part nearest its own limit (Normal, Warm, Hot). Verbose mode adds the figure inside the bar.
     public struct Gauge: Equatable {
         /// "Chip", "Memory", or the part and " temperature".
         public let name: String
-        /// 0 green, 1 yellow, 2 red; -1 before the first reading, drawn with no needle.
+        /// How serious: 0 good (green), 1 worth watching (amber), 2 a problem (red); -1 before the first reading, drawn as
+        /// an empty bar. A very busy chip is 1, never 2: it is just work.
         public let level: Int
-        /// Under the needle: the word for the step, or the temperature.
+        /// The word beside the name.
         public var text: String
-        /// The part it's about, drawn beside its label.
+        /// The figure verbose mode writes inside the bar: "92% busy", "9 of 16 GB used", "158°F"; nil when not read.
+        public var figure: String? = nil
+        /// The part's icon.
         public var symbol: String? = nil
-        public var isTemperature: Bool { name.hasSuffix(" temperature") }
-        /// Under the dial: "Chip load", "Memory", "Chip temp", "Battery temp", or "Drive temp".
-        public var label: String { isTemperature ? String(name.dropLast(" temperature".count)) + " temp" : name == "Chip" ? "Chip load" : name }
-        /// What VoiceOver says: the label and the word, and for a temperature its step too, since the needle carries it
-        /// ("Battery temp 115°F, hot").
-        public var spoken: String {
-            if level < 0 { return "\(label) not read yet" }
-            return isTemperature ? "\(label) \(text), \(["normal", "warm", "hot"][level])" : "\(label) \(text)"
+        /// Beside the word: "Chip", "Memory", "Temperature", "Battery heat", or "Drive heat".
+        public var label: String {
+            switch name {
+            case "Chip temperature": return "Temperature"
+            case "Battery temperature": return "Battery heat"
+            case "Drive temperature": return "Drive heat"
+            default: return name
+            }
         }
-        /// Where the needle points, 0 at the left to 1 at the right: the middle of its level's zone; nil with no reading.
-        public var needle: Double? { (0...2).contains(level) ? (Double(level) + 0.5) / 3 : nil }
+        /// What VoiceOver says: the name and the word, and in verbose mode the figure.
+        public func spoken(verbose: Bool = false) -> String {
+            if level < 0 { return "\(label) not read yet" }
+            return "\(label) \(text)" + (verbose ? figure.map { ", \($0)" } ?? "" : "")
+        }
+        /// How far the bar fills, by how serious the reading is; nothing before the first reading.
+        public var fill: Double { [0: 0.25, 1: 0.62, 2: 1.0][level] ?? 0 }
     }
-    /// The heat dial: the part nearest its own limit, with its temperature under the needle; the chip's level by macOS's
-    /// own four steps, since those, not the number, decide when it's slowed: nominal green, fair yellow, serious and
-    /// critical red, the same steps as the panel's title ("Running warm" for fair, "Running hot" above it), so a warm title
-    /// never sits over a green dial. Nil when the chip's temperature isn't known.
+    static let heatWords = ["Normal", "Warm", "Hot"]
+    /// The heat reading: the part nearest its own limit, with its temperature as the figure; the chip's level by macOS's
+    /// own four steps, since those, not the number, decide when it's slowed: nominal good, fair worth watching, serious and
+    /// critical a problem, the same steps as the panel's title ("Running warm" for fair, "Running hot" above it), so a warm
+    /// title never sits over a green bar. Without a chip temperature, macOS's own step still says how warm the chip is;
+    /// with neither, the reading is empty.
     ///
     /// The part furthest toward its own limit, the most worrying, named with its icon, the chip on a tie. Not the highest
     /// number: a chip runs at 40 to 100°C, so it would nearly always win, while a battery is warm at 40°C and hot at 45°C.
@@ -273,18 +282,21 @@ public enum HardwarePage {
     /// while charging (after being run down, say) expected until 45°C; the drive warm at 70°C, as the Hardware page judges
     /// it.
     /// Memory is inside the chip on Apple silicon, so the chip's reading covers it.
-    public static func heat(chipC: Double?, thermal: String, batteryC: Double? = nil, charging: Bool = false, driveC: Double? = nil) -> Gauge? {
+    public static func heat(chipC: Double?, thermal: String, batteryC: Double? = nil, charging: Bool = false, driveC: Double? = nil) -> Gauge {
         let chipLevel = chipC == nil ? -1 : chipHeatLevel(thermal: thermal)
         let batteryLevel = batteryC.map { batteryHeatLevel($0, charging: charging) } ?? -1
         let driveLevel = driveC.map(driveHeatLevel) ?? -1
+        func part(_ name: String, _ level: Int, _ c: Double?, _ symbol: String) -> Gauge {
+            Gauge(name: name, level: level, text: level < 0 ? "…" : heatWords[level], figure: c.map { Fmt.temperature($0) }, symbol: symbol)
+        }
         if let b = batteryC, batteryLevel > chipLevel, batteryLevel >= driveLevel, batteryLevel > 0 || chipC == nil {
-            return Gauge(name: "Battery temperature", level: batteryLevel, text: Fmt.temperature(b), symbol: "battery.75percent")
+            return part("Battery temperature", batteryLevel, b, "battery.75percent")
         }
         if let d = driveC, driveLevel > chipLevel, driveLevel > 0 {
-            return Gauge(name: "Drive temperature", level: driveLevel, text: Fmt.temperature(d), symbol: "internaldrive")
+            return part("Drive temperature", driveLevel, d, "internaldrive")
         }
-        guard let c = chipC else { return nil }
-        return Gauge(name: "Chip temperature", level: chipLevel, text: Fmt.temperature(c), symbol: "cpu")
+        let known = ["nominal", "fair", "serious", "critical"].contains(thermal)
+        return part("Chip temperature", known ? chipHeatLevel(thermal: thermal) : -1, chipC, "thermometer.medium")
     }
     /// The chip's heat by macOS's own steps: nominal 0, fair 1 (warm), serious and critical 2 (hot), the same steps as the
     /// panel's title (`heatTitle`). The heat dial and the Hardware page's chip tile both use it.
@@ -328,37 +340,50 @@ public enum HardwarePage {
     /// The drive's: warm from 70°C (Snow Squirrel's own line, as on the Hardware page); never "hot", with no source for one.
     public static func driveHeatLevel(_ c: Double) -> Int { c >= 70 ? 1 : 0 }
 
-    /// What the heat dial is showing, when pointed at.
+    /// What the heat reading is showing, when pointed at.
     public static func heatHelp(_ name: String) -> String {
         switch name {
-        case "Chip temperature": return "The hottest of the chip's sensors, read every 3 seconds. The battery's or the drive's shows here instead when one is nearer its own limit."
+        case "Chip temperature": return "How warm the chip is, as macOS judges it. The battery's or the drive's shows here instead when one is nearer its own limit."
         case "Battery temperature": return "The battery is nearer its limit than the chip: a battery is warm from \(Fmt.temperature(40)) and hot from \(Fmt.temperature(45)). Warmth while it charges is expected."
         case "Drive temperature": return "The drive is nearer its limit than the chip: it's warm from \(Fmt.temperature(70))."
         default: return ""
         }
     }
     /// Chip load from the share of all its cores in use in about the last 30 seconds (see `ChipLoad`): Light under
-    /// half, Medium from half, Heavy from 80%. Nil busy (no reading yet) has no needle and "…" under it. A word for a
-    /// load, never a verdict: Heavy on a cool Mac is just work, so it doesn't count toward the snowflake.
+    /// half, Busy from half, Very busy from 80%. Only Very busy is worth watching, and never more: a busy chip on a cool
+    /// Mac is just work, so it doesn't count toward the snowflake. Nil busy (no reading yet) is an empty bar.
     public static func chip(busy: Double?) -> Gauge {
         guard let busy else { return Gauge(name: "Chip", level: -1, text: "…", symbol: "cpu") }
-        let b = min(max(busy, 0), 1), level = b >= ChipLoad.heavy ? 2 : b >= ChipLoad.medium ? 1 : 0
-        return Gauge(name: "Chip", level: level, text: ["Light", "Medium", "Heavy"][level], symbol: "cpu")
+        let b = min(max(busy, 0), 1), step = b >= ChipLoad.heavy ? 2 : b >= ChipLoad.medium ? 1 : 0
+        return Gauge(name: "Chip", level: step == 2 ? 1 : 0, text: ["Light", "Busy", "Very busy"][step],
+                     figure: "\(Int((b * 100).rounded()))% busy", symbol: "cpu")
     }
-    /// Memory by macOS's own pressure: OK (normal), Tight (warning), Full (critical); "…" with no needle when it
-    /// couldn't be read, rather than claiming OK.
-    public static func memory(pressure: String) -> Gauge {
+    /// Memory by macOS's own pressure: Fine (normal), Tight (warning), Full (critical); empty when it couldn't be read,
+    /// rather than claiming Fine. The figure is how much is used (see `MacState.memoryUsed`), which decides nothing.
+    public static func memory(pressure: String, usedBytes: UInt64? = nil, totalGB: Double = 0) -> Gauge {
         let level = ["normal": 0, "warning": 1, "critical": 2][pressure] ?? -1
-        return Gauge(name: "Memory", level: level, text: level < 0 ? "…" : ["OK", "Tight", "Full"][level], symbol: "memorychip")
+        return Gauge(name: "Memory", level: level, text: level < 0 ? "…" : ["Fine", "Tight", "Full"][level],
+                     figure: memoryFigure(usedBytes: usedBytes, totalGB: totalGB), symbol: "memorychip")
     }
-    /// The memory dial for this Mac: the same verdict as the memory card and the snowflake (MacState.memoryLevel, which
-    /// counts heavy swapping as tight even while macOS says normal), so "Memory is tight" never sits beside "OK".
-    public static func memory(_ mac: MacState) -> Gauge { memory(pressure: mac.memoryLevel ?? mac.memoryPressure) }
-    /// What a dial shows, when pointed at.
+    /// "9.3 of 16 GB used", in the 1,024-based GB that Macs are sold in and Activity Monitor shows; nil when either isn't
+    /// known.
+    public static func memoryFigure(usedBytes: UInt64?, totalGB: Double) -> String? {
+        guard let usedBytes, totalGB > 0 else { return nil }
+        let used = min(Double(usedBytes) / 1_073_741_824, totalGB)
+        var text = String(format: "%.1f", used)
+        if text.hasSuffix(".0") { text.removeLast(2) }
+        return "\(text) of \(String(format: "%.0f", totalGB)) GB used"
+    }
+    /// The memory reading for this Mac: the same verdict as the memory card and the snowflake (MacState.memoryLevel, which
+    /// counts heavy swapping as tight even while macOS says normal), so "Memory is tight" never sits beside "Fine".
+    public static func memory(_ mac: MacState) -> Gauge {
+        memory(pressure: mac.memoryLevel ?? mac.memoryPressure, usedBytes: mac.memoryUsedBytes, totalGB: mac.memoryGB)
+    }
+    /// What a reading shows, when pointed at.
     public static func help(_ g: Gauge) -> String {
         switch g.name {
-        case "Chip": return "How busy the chip has been in about the last 30 seconds: Light under half its capacity, Medium from half, Heavy from 80%. Activity Monitor shows what's using it."
-        case "Memory": return "How tight memory is, as macOS itself judges it: OK, Tight, or Full. When it's tight, your Mac uses its disk as extra memory, which is slower."
+        case "Chip": return "How busy the chip has been in about the last 30 seconds: Light under half its capacity, Busy from half, Very busy from 80%. Activity Monitor shows what's using it."
+        case "Memory": return "How tight memory is, as macOS itself judges it: Fine, Tight, or Full. When it's tight, your Mac uses its disk as extra memory, which is slower."
         default: return heatHelp(g.name)
         }
     }
