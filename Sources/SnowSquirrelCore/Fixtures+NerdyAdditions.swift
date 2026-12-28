@@ -8,7 +8,41 @@ extension Fixture {
     static func nerdyAdditionsSamples(_ now: Date) -> [(String, Card)] { [] }
 
     static func nerdyAdditionsChecks(_ now: Date) -> [(String, Bool, String)] {
-        [originWordsCheck(now), originReadCheck(now), launchItemCheck(now), cardRecordCheck(now), installsCheck(now)]
+        [originWordsCheck(now), originReadCheck(now), launchItemCheck(now), cardRecordCheck(now), installsCheck(now), upLineCheck()]
+    }
+
+    /// "Up" counts from when the Mac started, time asleep included, and says a day before its time.
+    static func upLineCheck() -> (String, Bool, String) {
+        let cal = Calendar.current, today = cal.startOfDay(for: Date())
+        let morning = cal.date(bySettingHour: 8, minute: 44, second: 0, of: today) ?? today
+        var bad: [String] = []
+        func want(_ boot: Date, _ text: String) {
+            let got = NerdyStuff.upLine(boot: boot, now: morning)
+            if got != text { bad.append("\(got ?? "no line"), not \(text)") }
+        }
+        // exact stretches of time before 8:44am, so a day the clocks change on gives the same lengths
+        func ago(_ seconds: TimeInterval) -> Date { morning.addingTimeInterval(-seconds) }
+        // typed step by step: as one line of sums, some compilers give up on it
+        let hour: TimeInterval = 3600, day: TimeInterval = 86400, past: TimeInterval = 44 * 60
+        let night: Date = ago(10 * hour + past)
+        let early: Date = ago(2 * hour + past)
+        let older: Date = ago(2 * day + 10 * hour + past)
+        want(night, "Up: 10 hours 44 minutes, since yesterday at \(Fmt.clock(night))")
+        want(early, "Up: 2 hours 44 minutes, since \(Fmt.clock(early))")
+        want(older, "Up: 2 days, 10 hours, since \(Fmt.day(older)) at \(Fmt.clock(older))")
+        // the day and time are worked out first: written inline, some compilers give up on the line
+        let hourOver = ago(3 * 86400 + 3600), even = ago(2 * 86400)
+        let hourOverDay: String = Fmt.day(hourOver), hourOverClock: String = Fmt.clock(hourOver)
+        let evenDay: String = Fmt.day(even), evenClock: String = Fmt.clock(even)
+        want(hourOver, "Up: 3 days, 1 hour, since \(hourOverDay) at \(hourOverClock)")
+        want(even, "Up: 2 days, since \(evenDay) at \(evenClock)")
+        if NerdyStuff.upLine(boot: .distantPast, now: morning) != nil { bad.append("a line with no start time") }
+        // the lines a copied card starts with: from the start time given, and from `kern.boottime` when none is
+        let given = NerdyStuff.yourMac(MacState(), now: morning, installs: [], boot: night)
+        if !given.contains(NerdyStuff.upLine(boot: night, now: morning) ?? "?") { bad.append("Your Mac does not count from the start time given") }
+        let own = NerdyStuff.yourMac(MacState(), now: morning, installs: [])
+        if !own.contains(NerdyStuff.upLine(boot: BackgroundWork.boot, now: morning) ?? "?") { bad.append("Your Mac does not count from kern.boottime") }
+        return ("nerdy-up-line", bad.isEmpty, bad.isEmpty ? "from the start time, asleep included, the day said first" : bad.joined(separator: "; "))
     }
 
     static let historyName = "Cards like this, last 7 days"

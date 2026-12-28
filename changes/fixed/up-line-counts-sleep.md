@@ -1,0 +1,1 @@
+- The "Up" line in copied cards now counts from when your Mac started, time asleep included. It left sleep out, so it could name a start time hours too late.
