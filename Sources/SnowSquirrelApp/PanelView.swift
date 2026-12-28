@@ -771,9 +771,9 @@ struct CardView: View {
                 }, lead: { if let lead { row(lead) } }, content: { ForEach(rest) { row($0) } })
             }
         }
-        // a card that shows only for the battery can be turned off for good. Not with a unit of another build, whose own
-        // option answers the card
-        if live.card.batteryAlone, Units.count == 0 {
+        // a card that shows only for the battery can be turned off for good. Not with a unit that joins the app (see
+        // OfferUnit), whose own option answers the card
+        if live.card.batteryAlone, Units.onlyOffer {
             Divider()
             Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { watcher.stopBatteryCards() } } label: {
                 Label("Stop showing battery cards", systemImage: "bell.slash")
