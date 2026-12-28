@@ -244,7 +244,7 @@ public enum HardwarePage {
         /// "Chip", "Memory", or the part and " temperature".
         public let name: String
         /// How serious: 0 good (green), 1 worth watching (amber), 2 a problem (red); -1 before the first reading, drawn as
-        /// an empty bar. A very busy chip is 1, never 2: it is just work.
+        /// an empty bar that fades in and out. A very busy chip is 1, never 2: it is just work.
         public let level: Int
         /// The word beside the name.
         public var text: String
@@ -270,6 +270,8 @@ public enum HardwarePage {
         public var fill: Double { [0: 0.25, 1: 0.62, 2: 1.0][level] ?? 0 }
     }
     static let heatWords = ["Normal", "Warm", "Hot"]
+    /// The word before the first reading, which comes within about 10 seconds.
+    static let reading = "Reading…"
     /// The heat reading: the part nearest its own limit, with its temperature as the figure; the chip's level by macOS's
     /// own four steps, since those, not the number, decide when it's slowed: nominal good, fair worth watching, serious and
     /// critical a problem, the same steps as the panel's title ("Running warm" for fair, "Running hot" above it), so a warm
@@ -287,7 +289,7 @@ public enum HardwarePage {
         let batteryLevel = batteryC.map { batteryHeatLevel($0, charging: charging) } ?? -1
         let driveLevel = driveC.map(driveHeatLevel) ?? -1
         func part(_ name: String, _ level: Int, _ c: Double?, _ symbol: String) -> Gauge {
-            Gauge(name: name, level: level, text: level < 0 ? "…" : heatWords[level], figure: c.map { Fmt.temperature($0) }, symbol: symbol)
+            Gauge(name: name, level: level, text: level < 0 ? reading : heatWords[level], figure: c.map { Fmt.temperature($0) }, symbol: symbol)
         }
         if let b = batteryC, batteryLevel > chipLevel, batteryLevel >= driveLevel, batteryLevel > 0 || chipC == nil {
             return part("Battery temperature", batteryLevel, b, "battery.75percent")
@@ -353,7 +355,7 @@ public enum HardwarePage {
     /// half, Busy from half, Very busy from 80%. Only Very busy is worth watching, and never more: a busy chip on a cool
     /// Mac is just work, so it doesn't count toward the snowflake. Nil busy (no reading yet) is an empty bar.
     public static func chip(busy: Double?) -> Gauge {
-        guard let busy else { return Gauge(name: "Chip", level: -1, text: "…", symbol: "cpu") }
+        guard let busy else { return Gauge(name: "Chip", level: -1, text: reading, symbol: "cpu") }
         let b = min(max(busy, 0), 1), step = b >= ChipLoad.heavy ? 2 : b >= ChipLoad.medium ? 1 : 0
         return Gauge(name: "Chip", level: step == 2 ? 1 : 0, text: ["Light", "Busy", "Very busy"][step],
                      figure: "\(Int((b * 100).rounded()))% busy", symbol: "cpu")
@@ -362,7 +364,7 @@ public enum HardwarePage {
     /// rather than claiming Fine. The figure is how much is used (see `MacState.memoryUsed`), which decides nothing.
     public static func memory(pressure: String, usedBytes: UInt64? = nil, totalGB: Double = 0) -> Gauge {
         let level = ["normal": 0, "warning": 1, "critical": 2][pressure] ?? -1
-        return Gauge(name: "Memory", level: level, text: level < 0 ? "…" : ["Fine", "Tight", "Full"][level],
+        return Gauge(name: "Memory", level: level, text: level < 0 ? reading : ["Fine", "Tight", "Full"][level],
                      figure: memoryFigure(usedBytes: usedBytes, totalGB: totalGB), symbol: "memorychip")
     }
     /// "9.3 of 16 GB used", in the 1,024-based GB that Macs are sold in and Activity Monitor shows; nil when either isn't

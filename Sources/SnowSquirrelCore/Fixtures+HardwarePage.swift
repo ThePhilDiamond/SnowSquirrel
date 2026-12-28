@@ -224,8 +224,8 @@ extension Fixture {
         let mems = ["normal", "warning", "critical", "unknown"].map { HardwarePage.memory(pressure: $0) }
         let heats = [HardwarePage.heat(chipC: 55, thermal: "nominal"), HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46),
                      HardwarePage.heat(chipC: 55, thermal: "nominal", driveC: 72)]
-        let dg1 = chips.map(\.level) == [0, 0, 0, 0, 1, 1, -1] && chips.map(\.text) == ["Light", "Light", "Busy", "Busy", "Very busy", "Very busy", "…"]
-        let dg2 = mems.map(\.level) == [0, 1, 2, -1] && mems.map(\.text) == ["Fine", "Tight", "Full", "…"]
+        let dg1 = chips.map(\.level) == [0, 0, 0, 0, 1, 1, -1] && chips.map(\.text) == ["Light", "Light", "Busy", "Busy", "Very busy", "Very busy", "Reading…"]
+        let dg2 = mems.map(\.level) == [0, 1, 2, -1] && mems.map(\.text) == ["Fine", "Tight", "Full", "Reading…"]
         let dg3 = (chips + mems).map(\.fill) == [0.25, 0.25, 0.25, 0.25, 0.62, 0.62, 0, 0.25, 0.62, 1, 0]
         let dg4 = ([chips[0], mems[0]] + heats).map(\.label) == ["Chip", "Memory", "Temperature", "Battery heat", "Drive heat"]
         review.append(("top-row-readings", dg1 && dg2 && dg3 && dg4, (chips + mems + heats).map { "\($0.label) \($0.text) level \($0.level) fill \($0.fill)" }.joined(separator: ", ")))
@@ -250,7 +250,7 @@ extension Fixture {
         // the temperature column always shows: without the chip's temperature, macOS's own step says how warm it is, and
         // with neither it is empty rather than "Normal"
         let noChip = ["nominal", "fair", "serious", "critical", "unknown"].map { HardwarePage.heat(chipC: nil, thermal: $0) }
-        review.append(("temperature-without-chip-reading", noChip.map(\.text) == ["Normal", "Warm", "Hot", "Hot", "…"] && noChip.map(\.level) == [0, 1, 2, 2, -1]
+        review.append(("temperature-without-chip-reading", noChip.map(\.text) == ["Normal", "Warm", "Hot", "Hot", "Reading…"] && noChip.map(\.level) == [0, 1, 2, 2, -1]
                        && noChip.allSatisfy { $0.label == "Temperature" && $0.figure == nil },
                        noChip.map { "\($0.text) level \($0.level)" }.joined(separator: ", ")))
 
@@ -349,7 +349,7 @@ extension Fixture {
             review.append(("heat-card-returns-at-red", false, "no battery heat card in the samples"))
         }
         // from the independent review (25 November 2026): the memory dial gives the memory card's verdict (heavy swapping
-        // while macOS says normal is Tight, not OK) and "…" when pressure can't be read; the title takes the worse heat,
+        // while macOS says normal is Tight, not OK) and "Reading…" when pressure can't be read; the title takes the worse heat,
         // the chip on a tie; the battery's heat follows its live reading; VoiceOver hears the heat dial's step
         var swapping = MacState(); swapping.memoryPressure = "normal"; swapping.swappedOutMB = 2000
         var unread = MacState(); unread.memoryPressure = "unknown"
@@ -372,7 +372,7 @@ extension Fixture {
             && readCool.withLiveBattery(liveCool) == nil && readCool.withLiveBattery(MacState()) == nil
         let spoken = [HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: 46).spoken(), HardwarePage.chip(busy: 0.9).spoken(),
                       HardwarePage.chip(busy: 0.9).spoken(verbose: true), HardwarePage.chip(busy: nil).spoken(verbose: true)]
-        let rv = reviewMem == ["Tight", "…", "Fine"]
+        let rv = reviewMem == ["Tight", "Reading…", "Fine"]
             && titles == ["Battery hot", "Running hot", "Battery warm", "Running warm", "Running warm", "none"] && live1
             && spoken == ["Battery heat Hot", "Chip Very busy", "Chip Very busy, 90% busy", "Chip not read yet"]
         review.append(("dials-review-fixes", rv, "memory \(reviewMem); titles \(titles); live \(live1); spoken \(spoken)"))

@@ -496,7 +496,9 @@ struct RunningStrip: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(g.label).font(.system(size: 11)).foregroundStyle(Ink.muted)
-                    Text(g.text).font(.system(size: 12, weight: .semibold))
+                    // before the first reading the word says one is coming, in the lighter weight of a note
+                    Text(g.text).font(.system(size: 12, weight: g.level < 0 ? .regular : .semibold))
+                        .foregroundStyle(g.level < 0 ? Ink.muted : Ink.text)
                 }
                 // never shrunk: "Temperature Normal" is a little wider than its bar, and has the room
                 .lineLimit(1).fixedSize()
@@ -509,12 +511,15 @@ struct RunningStrip: View {
         .help(HardwarePage.help(g))
     }
 
-    /// A faint track, a pale fill to the reading's length with a solid strip along its foot, and in verbose mode the
-    /// figure inside. Before the first reading, the empty track.
+    /// An outlined track, a pale fill to the reading's length with a solid strip along its foot, and in verbose mode the
+    /// figure inside. The outline shows where the bar ends, so its empty part reads as empty; it is 3:1 or more against
+    /// the panel. Before the first reading the whole track fades in and out (still with Reduce motion), so it reads as
+    /// waiting, not broken.
     func bar(_ g: HardwarePage.Gauge) -> some View {
         let size = RunningStrip.barSize, color = RunningStrip.severity(g.level), length = size.width * g.fill
         return ZStack(alignment: .leading) {
             Color.primary.opacity(contrast == .increased ? 0.12 : 0.05)
+            if g.level < 0 { Color.primary.opacity(0.22).modifier(Pulse(on: true)) }
             color.opacity(0.3).frame(width: length)
             if verbose, let figure = g.figure {
                 Text(figure).font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(Ink.text)
@@ -522,8 +527,9 @@ struct RunningStrip: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .leading)
-        .overlay(alignment: .bottomLeading) { color.frame(width: length, height: 3) }
+        .overlay(alignment: .bottomLeading) { color.frame(width: length, height: 3).padding(.bottom, 1) }
         .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(contrast == .increased ? 0.75 : 0.5), lineWidth: 1))
     }
 
     /// Green, amber, or red by how serious a reading is, each deeper in light so its strip reads against the track.
