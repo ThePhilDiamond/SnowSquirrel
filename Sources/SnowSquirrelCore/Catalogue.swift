@@ -61,7 +61,8 @@ public struct Pattern {
     public func matches(name: String, path: String?, pid: pid_t) -> Bool {
         let n = name.lowercased()
         // a name alone could be anyone's program
-        if names.contains(where: { $0.lowercased() == n }) { return path.map(CaseReport.isMacOS) ?? (pid == 0) }
+        // (Apple's update service starts from a folder of its own, see SoftwareUpdating)
+        if names.contains(where: { $0.lowercased() == n }) { return path.map { CaseReport.isMacOS($0) || SoftwareUpdating.isStagedService($0) } ?? (pid == 0) }
         if let p = path, pathContains.contains(where: { p.contains($0) }) { return true }
         return false
     }
@@ -113,9 +114,10 @@ extension Pattern {
                 doing: "A cloud drive (iCloud, Google Drive, Dropbox, or OneDrive) is syncing files",
                 usually: "It happens after many files change.", usualHours: 3,
                 source: "Apple developer documentation: File Provider; Test: CPU rises during a cloud drive sync"),
-        Pattern(id: "software-update", names: ["softwareupdated", "com.apple.MobileSoftwareUpdate.UpdateBrainService"],
-                symptoms: [.heat], doing: "macOS is preparing a software update", usually: "It happens before an update installs.",
-                usualHours: 2, source: "man softwareupdate"),
+        // endsOnItsOwn is off only so the card does not add "It stops on its own." after saying when it ends
+        Pattern(id: "software-update", names: ["softwareupdated", SoftwareUpdating.service],
+                symptoms: [.heat, .slow], doing: "macOS is preparing a software update", usually: SoftwareUpdating.ends,
+                usualHours: 2, endsOnItsOwn: false, source: "man softwareupdate"),
         Pattern(id: "security-checks", names: ["trustd", "syspolicyd", "XprotectService", "XProtect", "amfid"],
                 symptoms: [.heat], doing: "macOS is checking apps and files for safety",
                 usually: "It happens after you install or update apps.", usualHours: 1,

@@ -38,6 +38,10 @@ public struct MacState {
     /// tasks ready at the last tick they queued, so the card never gives a figure that no longer queues. Set by the
     /// watcher each tick; nil otherwise. The queued card and its flames follow this, not one tick's test.
     public var heldQueue: Double?
+    /// macOS is preparing an update, and whether the update is what keeps the chip busy (see SoftwareUpdating). Set by the
+    /// watcher each full sample; false otherwise.
+    public var updateUnderway = false
+    public var updateBehind = false
     public var performanceCores = 0
     public var efficiencyCores = 0
 

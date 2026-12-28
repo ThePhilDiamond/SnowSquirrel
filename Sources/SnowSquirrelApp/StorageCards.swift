@@ -39,6 +39,7 @@ final class StorageReader {
             let point = StorageReader.readFreeSpace(now: now)
             let writes = StorageReader.writes()
             let update = StorageWatch.recentUpdate(BackgroundWork.lastUpdate(now: now), now: now)
+            let preparing = Proc.allPIDs().contains { Proc.path($0).map(SoftwareUpdating.isService) ?? false }
             DispatchQueue.main.async {
                 let r = StorageWatch.shared
                 if let point {
@@ -48,19 +49,21 @@ final class StorageReader {
                 r.writes.note(writes, at: now)
                 r.lastRead = now
                 r.reading = false
-                r.rebuild(update: update, now: now)
+                r.rebuild(update: update, preparing: preparing, now: now)
             }
         }
     }
 
     /// The card from the records as they are, and a folder scan when one is due.
-    private func rebuild(update: (name: String, at: Date)?, now: Date) {
+    private func rebuild(update: (name: String, at: Date)?, preparing: Bool, now: Date) {
         let run = StorageWatch.run(history.points)
         folders.keepScansOfRun(run)
         let fall = StorageWatch.fall(history.points)
         let low = history.points.last.map { $0.free < StorageWatch.almostFull } ?? false
         cards = StorageWatch.cards(history.points, folders: folders.growth(), writers: fall.map { writes.writers(since: $0.since) } ?? [],
                                    buildData: low ? Leftovers.buildDataSize(now: now) : nil, update: update, now: now)
+        // no warning, but storage falls while macOS prepares an update: a calm note says why
+        cards = SoftwareUpdating.storageCards(cards, points: history.points, serviceRunning: preparing, now: now)
         if let free = history.points.last?.free, folders.due(run, free: free, now: now) { scan(now: now) }
     }
 

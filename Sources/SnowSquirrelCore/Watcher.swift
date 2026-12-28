@@ -2370,6 +2370,10 @@ public final class Watcher {
         }
         tracks = tracks.filter { seen.contains($0.key) }
         settleTracks(gpuTimes: gpuTimes, dt: dt, me: me, now: now)
+        // whether macOS is preparing an update, and whether that is what keeps the chip busy (see SoftwareUpdating)
+        let programs = tracks.compactMap { pid, tr in pid == me ? nil : Proc.path(pid).map { (path: $0, cores: tr.cores) } }
+        state.updateUnderway = SoftwareUpdating.underway(programs)
+        state.updateBehind = SoftwareUpdating.behind(programs)
         // Snow Squirrel's own figures, for its watch of itself, at every sample, light or full: what set this stretch aside is
         // known here (its tasks, the first look, a CPU limit it holds); a window open is known on the main thread. The
         // first look is over before any light sample (it is a reason for a full one), so `lookWasOver` holds for those.
@@ -2452,6 +2456,7 @@ public final class Watcher {
                           syncFeed: feed, agent: agent, backupFeed: backup, disguise: disguise, background: bg, apps: apps, batteryCards: batteryCards,
                           asleep: tr.asleep, signing: signing, memoryGrowth: growth) }
             guard c.state != .quiet else { continue }
+            c = SoftwareUpdating.explaining(c, path: e.path, mac: state)
             // something with an every-time rule: the card says so, and doesn't offer Run it cooler again
             if let k = Trust.key(e), CoolerRules.contains(k) { c = c.underRule(app: CoolerRules.isApp(k)) }
             // running cooler wasn't enough: a unit with CPU limits offers one here, and once one is set says where it is;
@@ -2731,7 +2736,7 @@ public final class Watcher {
     /// Its own function, so the selftest checks the same card the panel shows.
     /// `warm` false: the Mac is cool but programs queue for the chip (a sluggish Mac); only the queued form applies.
     static func warmCard(busiest: (String, Double)?, memoryFull: Bool, together: [BusyGroup]? = nil, queue: (ready: Double, cores: Int)? = nil,
-                         cooledApps: Set<pid_t> = [], warm: Bool = true, now: Date) -> Card {
+                         cooledApps: Set<pid_t> = [], warm: Bool = true, updating: Bool = false, now: Date) -> Card {
         // the options as another build's units leave them (see EditionUnit.draft)
         func applyUnitDrafts(_ fixes: [Fix]) -> [Fix] {
             let chrome: CardDraft.ChromePlace = together?.first?.name == "Google Chrome" ? .biggest : together?.contains { $0.name == "Google Chrome" } == true ? .below : .absent
@@ -2746,9 +2751,10 @@ public final class Watcher {
                                                              : "is cool, but many programs together keep its chip fully busy"), .everythingSlower,
                                      evidence: [BusyGroup.sentence(together),
                                                 "About \(Int(q.ready.rounded())) tasks are ready to run, more than twice what the chip can run at once, so each waits its turn."].compactMap { $0 },
-                                     effect: [memory ?? (nothingHelps(together, cooledApps: [])
-                                        ? "Snow Squirrel has no program here that it may slow and that would help."
-                                        : BusyGroup.leftAlone(together) ?? "None works hard for long enough to have a card of its own, but together they ask more than the chip can do.")]),
+                                     effect: updating ? [SoftwareUpdating.together, memory].compactMap { $0 }
+                                        : [memory ?? (nothingHelps(together, cooledApps: [])
+                                            ? "Snow Squirrel has no program here that it may slow and that would help."
+                                            : BusyGroup.leftAlone(together) ?? "None works hard for long enough to have a card of its own, but together they ask more than the chip can do.")]),
                         // the one click first when the busiest programs can be slowed (closes nothing, loses nothing); then one
                         // option per busy group, the busiest's recommended only when there is no such click; Activity Monitor
                         // is recommended only when neither exists
@@ -2760,7 +2766,8 @@ public final class Watcher {
             var card = Card(state: .working,
                         CardTemplate("Your Mac", .words("is warm, and many programs together keep its chip busy"), .normal,
                                      evidence: [BusyGroup.sentence(together), memory].compactMap { $0 },
-                                     effect: [BusyGroup.leftAlone(together) ?? "None works hard for long enough to have a card of its own, and the heat eases as they finish."]),
+                                     effect: [updating ? SoftwareUpdating.together
+                                        : BusyGroup.leftAlone(together) ?? "None works hard for long enough to have a card of its own, and the heat eases as they finish."]),
                         fixes: applyUnitDrafts([Card.wait(until: nil, now: now, recommended: true)]
                             + BusyGroup.options(together, recommendFirst: false, cooledApps: cooledApps)
                             + [Fix.openApp("busy", "See what's busy", bundle: Fix.activityMonitor,
@@ -2797,7 +2804,7 @@ public final class Watcher {
         let queue = s.heldQueue.map { (ready: $0, cores: s.cores) }
         guard warm || queue != nil else { return nil }
         var lc = LiveCard(id: "heat", pid: nil, card: warmCard(busiest: busiest, memoryFull: memoryFull, together: busy || queue != nil ? together : nil,
-                                                              queue: queue, cooledApps: cooledApps, warm: warm, now: now),
+                                                              queue: queue, cooledApps: cooledApps, warm: warm, updating: s.updateBehind, now: now),
                           details: [], reportSubject: !warm ? "slow from many programs together" : busy ? "warm from many programs together" : "warm with no single cause")
         lc.heatCause = busy && warm
         lc.slowsMac = queue != nil

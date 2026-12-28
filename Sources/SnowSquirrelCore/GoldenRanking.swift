@@ -71,6 +71,12 @@ enum GoldenRanking {
     self-graphics · - · unknown · → restart · restart, quit, share
     web-page-in-app · web-page-in-app · unknown · → quit · quit, lookup
     macos-service-for-app · served · unknown · → quit · quit, lookup
+    update-warm · catalogue · working · → none · no options
+    update-slow · catalogue · working · → none · no options
+    update-helper · unknown-service · working · → none · lookup
+    update-together-queued · - · working · → busy · busy
+    update-together-warm · - · working · → none · busy
+    update-storage-note · - · working · → none · no options
     storage-filling-icons · - · unknown · → icons · icons, restart, disk
     storage-filling-fast · - · unknown · → disk · disk, snapshots, share
     storage-filling-folder · - · unknown · → quit · quit, folder

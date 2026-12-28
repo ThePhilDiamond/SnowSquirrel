@@ -88,6 +88,8 @@ enum CatalogueCard: ProcessCard {
                                      : "It is still \($0.working) after \(Fmt.duration(s.busyFor)) without a break.", $0.works] }
                 ?? [(s.slept ? "It has been busy for \(Fmt.duration(s.busyFor)) while your Mac was awake" : "It started \(Fmt.duration(s.busyFor)) ago")
                     + ", and it usually takes less than \(Fmt.duration(usual))."]
+                    // an update past its usual time still ends once it is prepared
+                    + (k.id == "software-update" ? [k.usually] : [])
         }
             ?? updated.map { ["You updated to macOS \($0.version) \(BackgroundWork.ago($0.date, now: s.now)).", "Work like this usually continues for hours or days after an update."] }
             ?? [k.usually + (k.endsOnItsOwn ? " It stops on its own." : "")]
