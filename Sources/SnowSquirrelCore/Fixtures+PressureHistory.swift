@@ -129,6 +129,16 @@ extension Fixture {
                                                        "-", "-", "About 46 minutes in all.", "-",
                                                        "For about 16 minutes."], lines.joined(separator: " | ")))
 
+        // a screenshot never reads this Mac's saved spells: made-up ones, or none
+        var reads = 0
+        let own = [episode(1, 16, .chrome)], saved: () -> [E] = { reads += 1; return own }
+        let shot = PressureHistory.forPage(madeUp: false, screenshot: true, saved: saved)
+        let made = PressureHistory.forPage(madeUp: true, screenshot: true, saved: saved).count
+        let unread = reads
+        let live = PressureHistory.forPage(madeUp: false, screenshot: false, saved: saved)
+        review.append(("pressure-screenshot-made-up", shot.isEmpty && made == 3 && unread == 0 && live == own && reads == 1,
+                       "screenshot \(shot.count), made up \(made), reads in screenshots \(unread), live \(live.count)"))
+
         // saved in Snow Squirrel's preferences and read back, with no names in it
         let suite = "coolhead-selftest-pressure"
         let d = UserDefaults(suiteName: suite)!
