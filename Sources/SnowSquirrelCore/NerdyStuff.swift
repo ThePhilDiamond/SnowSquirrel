@@ -142,18 +142,31 @@ public struct NerdyStuff {
     /// The Mac itself, put before the card's lines when they are copied (for a forum post or an issue), not shown on
     /// each card: what a helper asks first.
     /// `installs`: what was installed or updated in the last 7 days, read from InstallHistory.plist when not given.
-    public static func yourMac(_ mac: MacState, now: Date = Date(), installs: [Installs.Item]? = nil) -> [String] {
+    /// `boot`: when this Mac started (`kern.boottime`), not `systemUptime`, which leaves out time asleep.
+    public static func yourMac(_ mac: MacState, now: Date = Date(), installs: [Installs.Item]? = nil,
+                               boot: Date = BackgroundWork.boot) -> [String] {
         var out = ["Your Mac", "Model: \(CaseReport.model()), \(mac.cores) cores (\(mac.performanceCores) performance, \(mac.efficiencyCores) efficiency)"]
         let v = ProcessInfo.processInfo.operatingSystemVersionString
         out.append("macOS: \(v)")
         if mac.memoryGB > 0 { out.append(String(format: "Memory: %.0f GB", mac.memoryGB)) }
-        let up = ProcessInfo.processInfo.systemUptime
-        out.append("Up: " + (up >= 2 * 86400 ? "\(Int(up / 86400)) days, \(Int(up.truncatingRemainder(dividingBy: 86400) / 3600)) hours" : Fmt.duration(up))
-                   + ", since \(Fmt.time(now.addingTimeInterval(-up)))")
+        if let line = upLine(boot: boot, now: now) { out.append(line) }
         if let sp = ThisMac.space() { out.append("Startup disk: \(sp.text)") }
         out.append("Heat: \(mac.thermal) (ProcessInfo.thermalState); memory pressure: \(mac.memoryPressure)")
         out.append(Installs.line(installs ?? Installs.recent(now: now)))
         return out
+    }
+
+    /// "Up: 10 hours 44 minutes, since yesterday at 10pm", counting time asleep; nil when the start time could not
+    /// be read.
+    static func upLine(boot: Date, now: Date) -> String? {
+        guard boot > .distantPast else { return nil }
+        let up = max(0, now.timeIntervalSince(boot))
+        let hours = Int(up.truncatingRemainder(dividingBy: 86400) / 3600)
+        let long = up >= 2 * 86400 ? "\(Int(up / 86400)) days" + (hours == 0 ? "" : hours == 1 ? ", 1 hour" : ", \(hours) hours") : Fmt.duration(up)
+        let day = Fmt.dayFirst(boot)
+        // "since yesterday at 10pm", "since 25 December at 10pm"
+        let when = day.isEmpty ? Fmt.clock(boot) : (day.hasPrefix("on ") ? String(day.dropFirst(3)) : day) + " at " + Fmt.clock(boot)
+        return "Up: \(long), since \(when)"
     }
 
     /// A path as a Terminal command takes it: one word whatever its spaces, the home folder as ~ (outside the quotes,

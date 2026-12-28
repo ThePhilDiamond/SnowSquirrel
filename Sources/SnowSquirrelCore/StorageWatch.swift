@@ -30,9 +30,17 @@ public enum StorageWatch {
         public var since: Date
         /// Seconds with readings from `since` to the latest reading, steps and gaps left out.
         public var awake: TimeInterval
-        public init(hours: Int, fallen: UInt64, perHour: Double, since: Date, awake: TimeInterval? = nil) {
+        /// Bytes an hour over the last hour awake: how fast it is going now, which the run's average hides when a slow
+        /// fall speeds up.
+        public var recent: Double
+        /// Bytes an hour that the forecast uses: the average, or for a shorter, larger fall the faster of the average and
+        /// the last hour's. What fell stays `perHour`.
+        public var pace: Double
+        public init(hours: Int, fallen: UInt64, perHour: Double, since: Date, awake: TimeInterval? = nil, recent: Double? = nil) {
             self.hours = hours; self.fallen = fallen; self.perHour = perHour; self.since = since
             self.awake = awake ?? Double(hours) * 3600
+            self.recent = recent ?? perHour
+            self.pace = perHour
         }
     }
 
@@ -88,6 +96,13 @@ public enum StorageWatch {
     /// on macOS 26.0 fell from 270 GB to 1.2 GB in about 2 hours; research N-025 F4).
     public static let fastHours = 1
     public static let fastFall: UInt64 = 20_000_000_000
+    /// The sooner showing is only for storage that would be low within 6 hours: with more room than that, waiting for
+    /// 3 hours of falling still leaves at least 4, and a large download or a macOS update preparing itself has usually
+    /// stopped by then (a real case: 31 GB in under 1.5 hours with 330 GB free).
+    public static let fastHorizon: TimeInterval = 6 * 3600
+    /// Once shown that way, it stays until the line is more than 9 hours away, so an uneven pace near 6 hours does not
+    /// make the card come and go from one reading to the next.
+    public static let fastHorizonOff: TimeInterval = 9 * 3600
     /// A change this large between two readings is a step, not a fall: macOS clearing space, a snapshot, an update, or
     /// a large copy. Steps are left out of the rate, so one never makes or breaks a fall. A run of large falls is not a
     /// step but a runaway (more than 36 GB an hour at a reading every 5 minutes), so a large fall counts when the change
@@ -103,12 +118,28 @@ public enum StorageWatch {
     public static let share = 0.5
     public static let namedAtLeast: UInt64 = 1_000_000_000
 
-    /// The steady fall that ends at the latest reading, or nil: a run (below) long and large enough to count.
+    /// The fall that ends at the latest reading, or nil: a run (below) long and large enough to count, or a shorter,
+    /// larger one that would make storage low soon. The shorter one's pace is the faster of its average and the last
+    /// hour's, so the card's forecast is the one that made it show.
     public static func fall(_ points: [Point]) -> Fall? {
         guard let r = run(points) else { return nil }
-        let steady = r.awake >= Double(minimumHours) * 3600 && r.fallen >= minimumFall
-        let fast = r.awake >= Double(fastHours) * 3600 && r.fallen >= fastFall
-        return steady || fast ? r : nil
+        if r.awake >= Double(minimumHours) * 3600 && r.fallen >= minimumFall { return r }
+        if let e = early(points, within: fastHorizon) { return e }
+        // between 6 and 9 hours away: only if it showed at an earlier reading of this same run, worked out from the
+        // readings, so there is nothing to save and a restart of Snow Squirrel changes nothing
+        guard let e = early(points, within: fastHorizonOff) else { return nil }
+        let p = points.sorted { $0.at < $1.at }
+        let shownBefore = p.indices.dropLast().reversed().prefix { p[$0].at > r.since }
+            .contains { (early(Array(p[...$0]), within: fastHorizon)?.since).map { $0 >= r.since } == true }
+        return shownBefore ? e : nil
+    }
+
+    /// The shorter, larger fall, when storage is under the line or would reach it within `within` at its rate.
+    static func early(_ points: [Point], within: TimeInterval) -> Fall? {
+        guard var r = run(points), let free = points.max(by: { $0.at < $1.at })?.free,
+              r.awake >= Double(fastHours) * 3600, r.fallen >= fastFall else { return nil }
+        r.pace = max(r.perHour, r.recent)
+        return free < almostFull || Double(free - almostFull) < r.pace * within / 3600 ? r : nil
     }
 
     /// The run of falling hours that ends at the latest reading, however short or small, or nil when storage is not
@@ -152,13 +183,17 @@ public enum StorageWatch {
         let run = counted.filter { hours.contains(Int($0.back / 3600)) && $0.start >= since }
         let fallen = -run.reduce(0) { $0 + $1.d }, awake = run.reduce(0) { $0 + $1.dt }
         guard fallen > 0, awake > 0 else { return nil }
-        return Fall(hours: max(1, Int((awake / 3600).rounded())), fallen: UInt64(fallen), perHour: fallen / awake * 3600, since: since, awake: awake)
+        // over the time those readings cover, since readings a little under 5 minutes apart put a 13th in the hour
+        let latest = run.filter { $0.back < 3600 }
+        let recent = -latest.reduce(0) { $0 + $1.d } / latest.reduce(0) { $0 + $1.dt } * 3600
+        return Fall(hours: max(1, Int((awake / 3600).rounded())), fallen: UInt64(fallen), perHour: fallen / awake * 3600, since: since, awake: awake,
+                    recent: recent)
     }
 
     /// When free space reaches the line at this rate (now, at the line itself); nil when it is already under it.
     public static func almostFullAt(free: UInt64, fall: Fall, now: Date) -> Date? {
-        guard free >= almostFull, fall.perHour > 0 else { return nil }
-        return now.addingTimeInterval(Double(free - almostFull) / fall.perHour * 3600)
+        guard free >= almostFull, fall.pace > 0 else { return nil }
+        return now.addingTimeInterval(Double(free - almostFull) / fall.pace * 3600)
     }
 
     /// The cause, from facts only: a folder that grew by at least half the fall in the same time, then a writer that
@@ -245,7 +280,7 @@ public enum StorageWatch {
             guard let f, let at = almostFullAt(free: last.free, fall: f, now: now), at.timeIntervalSince(now) <= horizon else { return [] }
             let (evidence, effect, fixes) = words(cause, f)
             card = Card(state: .unknown,
-                        CardTemplate("Your Mac's storage", .words("is still filling, by about \(rate(f)) an hour"),
+                        CardTemplate("Your Mac's storage", .words("is still filling, by about \(gigabytesText(UInt64(f.pace))) an hour"),
                                      .almostFullAt(at), evidence: evidence, effect: effect),
                         fixes: fixes)
             falling = true
@@ -359,7 +394,7 @@ public enum StorageWatch {
         }
         if let u = update { saw.append(.init("Installed", "\(u.name), \(Fmt.at(u.at))", .installHistory)) }
         return NerdyStuff.facts([], source: .storageReadings, verdict: [
-            "Shown when free storage falls by \(gigabytesText(minimumFall)) or more in at least \(minimumHours) hours awake, or by \(gigabytesText(fastFall)) or more in \(fastHours) hour awake, falling in every hour and in the last \(Int(stillFalling / 60)) minutes, and the rate reaches \(gigabytesText(almostFull)) free within \(Int(horizon / 86400)) days; or when less than \(gigabytesText(almostFull)) is free.",
+            "Shown when free storage falls by \(gigabytesText(minimumFall)) or more in at least \(minimumHours) hours awake. It also shows after \(fastHours) hour awake and \(gigabytesText(fastFall)), when \(gigabytesText(almostFull)) free is less than \(Int(fastHorizon / 3600)) hours away at the faster of the average and the last hour; it then stays until that is more than \(Int(fastHorizonOff / 3600)) hours. Both need a fall in every hour and in the last \(Int(stillFalling / 60)) minutes, and \(gigabytesText(almostFull)) free within \(Int(horizon / 86400)) days at that rate. It also shows when less than \(gigabytesText(almostFull)) is free.",
             "Time asleep, or with Snow Squirrel not running, is left out; a rise of \(gigabytesText(step)) or more across it ends the fall.",
             "A change of \(gigabytesText(step)) or more between two readings is left out of the rate, as macOS clearing space, a snapshot, an update, or a large copy, unless the change before or after it is also a fall that large.",
             "A folder is named when it grew by at least half the fall in the same time and \(gigabytesText(namedAtLeast)); a program, when it wrote that much in the same hours. Writing is not growth, so a program is the probable cause.",
