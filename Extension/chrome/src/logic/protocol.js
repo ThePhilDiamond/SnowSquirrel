@@ -10,7 +10,7 @@ export const LEVELS = ['auto', 'light', 'balanced', 'focus'];
 export const ACTIONS = ['sleepHidden', 'closeDuplicates', 'hideUnusedGroups', 'restExtensions', 'openExtensionsList', 'openPopup', 'reloadOld', 'openChatSettings'];
 export const REPORT_EVERY_MS = 10 * 1000;
 
-const int = (n) => (Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
+const toCount = (n) => (Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0);
 
 export function hello(extensionVersion, level) {
   return { v: VERSION, type: 'hello', extension: String(extensionVersion), browser: 'chrome', level: LEVELS.includes(level) ? level : 'balanced' };
@@ -20,24 +20,24 @@ export function report({ asleep, held, session, duplicates, duplicatesAwake, ext
   return {
     v: VERSION,
     type: 'report',
-    asleep: int(asleep),
-    held: Object.fromEntries(PROTOCOL_REASONS.map((r) => [r, int(held?.[r])])),
-    session: { active: Boolean(session?.active), tabs: int(session?.tabs) },
-    duplicates: int(duplicates),
-    extensionsResting: int(extensionsResting),
+    asleep: toCount(asleep),
+    held: Object.fromEntries(PROTOCOL_REASONS.map((r) => [r, toCount(held?.[r])])),
+    session: { active: Boolean(session?.active), tabs: toCount(session?.tabs) },
+    duplicates: toCount(duplicates),
+    extensionsResting: toCount(extensionsResting),
     level: LEVELS.includes(level) ? level : 'balanced',
-    toSleep: int(toSleep),
-    toReload: int(toReload),
-    chatTabs: int(chatTabs),
-    duplicatesAwake: int(duplicatesAwake),
+    toSleep: toCount(toSleep),
+    toReload: toCount(toReload),
+    chatTabs: toCount(chatTabs),
+    duplicatesAwake: toCount(duplicatesAwake),
     // unknown (Chrome would not list its groups): left out, so Snow Squirrel treats it as an extension that does not count them
-    ...(groupsToFold == null ? {} : { groupsToFold: int(groupsToFold) }),
+    ...(groupsToFold == null ? {} : { groupsToFold: toCount(groupsToFold) }),
     checksTyping: Boolean(checksTyping),
   };
 }
 
 export function result(id, ok, done, count) {
-  return { v: VERSION, type: 'result', id: String(id ?? ''), ok: Boolean(ok), done: String(done || ''), count: int(count) };
+  return { v: VERSION, type: 'result', id: String(id ?? ''), ok: Boolean(ok), done: String(done || ''), count: toCount(count) };
 }
 
 // Normalizes what arrives from the host into one of:
@@ -56,15 +56,15 @@ export function parseIncoming(msg) {
       return { kind: 'hello', app: typeof msg.app === 'string' ? msg.app : '' };
     case 'state': {
       if (!MEMORY_STATES.includes(msg.memory)) return { kind: 'ignore', why: 'memory' };
-      const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+      const toNumber = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
       return {
         kind: 'state',
         state: {
           memory: msg.memory,
-          freeMB: num(msg.freeMB),
-          chromeMB: num(msg.chromeMB),
-          hiddenTabsMB: num(msg.hiddenTabsMB),
-          extensionsMB: num(msg.extensionsMB),
+          freeMB: toNumber(msg.freeMB),
+          chromeMB: toNumber(msg.chromeMB),
+          hiddenTabsMB: toNumber(msg.hiddenTabsMB),
+          extensionsMB: toNumber(msg.extensionsMB),
           auto: msg.auto !== false,
         },
       };

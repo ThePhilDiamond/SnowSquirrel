@@ -7,7 +7,7 @@ import { install, loadWorker } from './fake-chrome.mjs';
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-const ext = (id) => ({ id, name: id.slice(0, 4), type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
+const fakeExtension = (id) => ({ id, name: id.slice(0, 4), type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
 
 test('a report read that never answers does not hold the wake', { timeout: 20000 }, async () => {
   const W = install({ inPlace: true });
@@ -16,9 +16,9 @@ test('a report read that never answers does not hold the wake', { timeout: 20000
   const on = { [A]: true, [B]: true };
   const sent = [];
   chrome.permissions.contains = async () => true;
-  chrome.management.getAll = async () => [ext(A), ext(B)];
+  chrome.management.getAll = async () => [fakeExtension(A), fakeExtension(B)];
   chrome.management.setEnabled = async (id, v) => { on[id] = v; };
-  chrome.management.get = async (id) => ({ ...ext(id), enabled: on[id] });
+  chrome.management.get = async (id) => ({ ...fakeExtension(id), enabled: on[id] });
   const listeners = [];
   chrome.runtime.connectNative = () => ({
     onMessage: { addListener: (f) => listeners.push(f) }, onDisconnect: { addListener: () => {} },

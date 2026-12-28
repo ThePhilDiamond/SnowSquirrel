@@ -17,19 +17,19 @@ function view() {
 H.view = view();
 await import('../popup/popup.js');
 await flush();
-const said = () => root.querySelector('.toolsaid')?.textContent ?? null;
-const acts = (action) => H.sent.filter((m) => m.type === 'act' && m.action === action);
+const toolResultText = () => root.querySelector('.toolsaid')?.textContent ?? null;
+const actionMessages = (action) => H.sent.filter((m) => m.type === 'act' && m.action === action);
 const focused = () => document.activeElement?.attrs?.['data-key'];
 const byId = (id) => [...root.walk()].find((e) => e.attrs?.id === id) || null;
 async function home() { if (!key('sleep-tab')) await click('tools'); }
 
 test('a result shows under the tools with Undo, focus on Undo; Undo sends the token and goes back to the tool', async () => {
   await click('sleep-others');
-  assert.equal(said(), `did sleepOthers${'Undo'}`);
+  assert.equal(toolResultText(), `did sleepOthers${'Undo'}`);
   assert.equal(focused(), 'undo');
   await click('undo');
-  assert.deepEqual(acts('undo').at(-1), { type: 'act', action: 'undo', token: 'token-sleepOthers' });
-  assert.equal(said(), 'did undo', 'the undo said, with no Undo of its own');
+  assert.deepEqual(actionMessages('undo').at(-1), { type: 'act', action: 'undo', token: 'token-sleepOthers' });
+  assert.equal(toolResultText(), 'did undo', 'the undo said, with no Undo of its own');
   assert.equal(key('undo'), null);
   assert.equal(focused(), 'sleep-others', 'back on the tool that was undone');
 });
@@ -41,7 +41,7 @@ test('a result that arrives after the person left home is said, not shown on the
   await click('protected');
   H.hold.shift()(); H.hold = null; await flush();
   await click('tools');
-  assert.equal(said(), null);
+  assert.equal(toolResultText(), null);
   assert.equal(key('undo'), null);
 });
 
@@ -56,35 +56,35 @@ test('a press while a tool is at work waits for it and is said, and a newer resu
   await flush();
   assert.equal(say.textContent, 'Still working on the last one.', 'and says so');
   H.hold.shift()(); H.hold = null; await flush();
-  assert.equal(said(), `did sleepOthers${'Undo'}`);
+  assert.equal(toolResultText(), `did sleepOthers${'Undo'}`);
   assert.ok(key('merge-2'), 'Merge, opened meanwhile, stays open');
   await click('merge-2');
-  assert.equal(said(), `did merge${'Undo'}`, 'the newer result replaces the older');
+  assert.equal(toolResultText(), `did merge${'Undo'}`, 'the newer result replaces the older');
   assert.equal(timers.filter((t) => t.live && t.ms === 60000).length, 1, 'one timer for the line');
 });
 
 test('a double press runs a tool once', async () => {
   await home();
-  const n = acts('sleepOthers').length;
+  const n = actionMessages('sleepOthers').length;
   H.hold = [];
   await click('sleep-others');
   await click('sleep-others');
   assert.equal(H.hold.length, 1);
   H.hold.shift()(); H.hold = null; await flush();
-  assert.equal(acts('sleepOthers').length, n + 1);
+  assert.equal(actionMessages('sleepOthers').length, n + 1);
 });
 
 test('the line goes after a minute; Start a session and back leaves neither the line nor Merge open', async () => {
   await home();
   await click('sleep-others');
   timers.filter((t) => t.live && t.ms === 60000).forEach((t) => { t.live = false; t.fn(); });
-  assert.equal(said(), null, 'gone after a minute');
+  assert.equal(toolResultText(), null, 'gone after a minute');
   await click('sleep-others');
   await click('merge');
   assert.ok(key('merge-cancel'));
   await click('start');
   await click('close-start');
-  assert.equal(said(), null);
+  assert.equal(toolResultText(), null);
   assert.equal(key('merge-cancel'), null, 'Merge closed');
 });
 

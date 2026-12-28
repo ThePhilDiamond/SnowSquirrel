@@ -88,8 +88,8 @@ function usage(pid) {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
       const f = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
       const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
-      const kb = (k) => Number(status.match(new RegExp(`${k}:\\s+(\\d+) kB`))?.[1] ?? NaN);
-      return { cpu: (Number(f[11]) + Number(f[12])) / TICK, memory: kb('VmRSS') * 1024, peak: kb('VmHWM') * 1024 };
+      const readKilobytes = (k) => Number(status.match(new RegExp(`${k}:\\s+(\\d+) kB`))?.[1] ?? NaN);
+      return { cpu: (Number(f[11]) + Number(f[12])) / TICK, memory: readKilobytes('VmRSS') * 1024, peak: readKilobytes('VmHWM') * 1024 };
     }
     // a Mac: ps gives CPU time as [hours:]minutes:seconds and memory in kilobytes
     const [time, rss] = execFileSync('ps', ['-o', 'time=,rss=', '-p', String(pid)], { encoding: 'utf8' }).trim().split(/\s+/);
@@ -139,17 +139,17 @@ for (let i = 0; i < readings.length; i++) {
   if (j < 0) break;
   minute = Math.max(minute ?? 0, (readings[j].used - readings[i].used) / (readings[j].t - readings[i].t));
 }
-const pct = (x) => `${(x * 100).toFixed(2)}%`, limitPct = (x) => `${+(x * 100).toFixed(2)}%`;
-const mb = (b) => `${Math.round(b / 1048576)} MB`;
+const formatPercent = (x) => `${(x * 100).toFixed(2)}%`, formatLimitPercent = (x) => `${+(x * 100).toFixed(2)}%`;
+const formatMegabytes = (b) => `${Math.round(b / 1048576)} MB`;
 console.log(`${(await json('/json/version')).Browser} on ${process.platform}, ${TABS} tabs, ${Math.round(span)} s watched, extension process ${[...seen].join(', ') || 'none'}`);
-console.log(`CPU on average: ${pct(average)} of one core (limit ${limitPct(LIMITS.average)})`);
-console.log(`CPU in its busiest minute: ${minute === null ? 'not measured' : pct(minute)} of one core (limit ${limitPct(LIMITS.minute)})`);
-console.log(`Memory (resident): ${mb(memory)} now, ${mb(peak)} at its highest (limit ${mb(LIMITS.memory)})`);
+console.log(`CPU on average: ${formatPercent(average)} of one core (limit ${formatLimitPercent(LIMITS.average)})`);
+console.log(`CPU in its busiest minute: ${minute === null ? 'not measured' : formatPercent(minute)} of one core (limit ${formatLimitPercent(LIMITS.minute)})`);
+console.log(`Memory (resident): ${formatMegabytes(memory)} now, ${formatMegabytes(peak)} at its highest (limit ${formatMegabytes(LIMITS.memory)})`);
 const why = seen.size === 0 ? 'no extension process was found.'
   : !lastFound ? 'the extension had no process at the last reading.'
     : unread ? `${unread} readings could not read the extension's process.`
     : minute === null ? 'it was watched for under a minute.' : null;
 if (why) { console.log(`Not judged: ${why}`); process.exit(1); }
-const over = overLimits({ average, minute, peak }, LIMITS, pct, mb);
+const over = overLimits({ average, minute, peak }, LIMITS, formatPercent, formatMegabytes);
 console.log(over.length ? `Past a limit: ${over.join('; ')}.` : 'Within its CPU and memory limits.');
 process.exit(over.length ? 1 : 0);

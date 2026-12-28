@@ -21,11 +21,11 @@ H.view = view();
 await import('../popup/popup.js');
 await flush();
 const saves = () => H.sent.filter((m) => m.type === 'act' && m.action === 'saveWindow');
-const views = () => H.sent.filter((m) => m.type === 'view').length;
+const viewCount = () => H.sent.filter((m) => m.type === 'view').length;
 const focused = () => document.activeElement?.attrs?.['data-key'];
 const field = () => key('window-words');
 const rowKeys = () => root.querySelector('.lcard').children.map((c) => c.attrs['data-key']).filter(Boolean);
-const letGo = async (reply) => { H.reply = () => ({ view: H.view, ...reply }); H.hold.shift()(); H.hold = null; await flush(); };
+const releaseReply = async (reply) => { H.reply = () => ({ view: H.view, ...reply }); H.hold.shift()(); H.hold = null; await flush(); };
 const type = (v) => { field().value = v; field().fire('input', { target: field() }); };
 
 test('Save this window is the last row in the tools list, after Session, with its words', () => {
@@ -102,7 +102,7 @@ test('Save and close from Tools sends one save with the words; saved says what w
   assert.equal(key('window-saving').textContent, W.windowsSaving(3));
   await click('save-window').catch(() => {});   // the row is under the dialog: nothing more is sent
   assert.equal(saves().length, n + 1);
-  await letGo({ said: W.windowsSaved(3), saved: true, name: 'Trip planning · 3 tabs · 1 December 2026', windowId: 1 });
+  await releaseReply({ said: W.windowsSaved(3), saved: true, name: 'Trip planning · 3 tabs · 1 December 2026', windowId: 1 });
   assert.equal(key('window-saving').textContent, W.windowsSaved(3));
   const gone = timers.filter((t) => t.live && t.ms === 3 * SAVED_CLOSE_MS);
   assert.equal(gone.length, 1);

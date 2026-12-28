@@ -9,7 +9,7 @@
   let last = '';
   let timer = null;
 
-  function tell() {
+  function reportStreams() {
     let call = false;
     let screen = false;
     for (const [track, kind] of live) {
@@ -22,7 +22,7 @@
       document.dispatchEvent(new CustomEvent('coolhead-media', { detail: now }));
     }
     // A track stopped by the page fires no event, so look every 5 seconds while any is live.
-    if (live.size && !timer) timer = setInterval(tell, 5000);
+    if (live.size && !timer) timer = setInterval(reportStreams, 5000);
     if (!live.size && timer) { clearInterval(timer); timer = null; }
   }
 
@@ -36,9 +36,9 @@
           try {
             for (const track of stream.getTracks()) {
               live.set(track, kind);
-              track.addEventListener('ended', tell);
+              track.addEventListener('ended', reportStreams);
             }
-            tell();
+            reportStreams();
           } catch { /* not a stream: nothing to watch */ }
         }, () => {});
         return p;

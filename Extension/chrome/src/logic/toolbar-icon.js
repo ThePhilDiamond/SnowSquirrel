@@ -92,7 +92,7 @@ function flake(ctx, cx, cy, r, width) {
 }
 
 // Very tight in the melting style: the snowflake has burst into flames, the white flake it was still inside.
-function onFire(ctx, dark, size) {
+function drawFlames(ctx, dark, size) {
   ctx.beginPath();
   ctx.moveTo(10, 0.6);
   ctx.bezierCurveTo(5.4, 0.6, 3.2, 3.2, 3.3, 6.6);
@@ -119,7 +119,7 @@ function dropPath(ctx, x, y, d) {
   ctx.bezierCurveTo(x - d * 0.9, y, x - d * 0.6, y - d * 0.5, x, y - d * 0.5);
   ctx.bezierCurveTo(x + d * 0.6, y - d * 0.5, x + d * 0.9, y, x, y + d * 1.4);
 }
-function drop(ctx, x, y, d) {
+function drawDrop(ctx, x, y, d) {
   dropPath(ctx, x, y, d);
   ctx.fill();
 }
@@ -140,7 +140,7 @@ function drips(ctx, drops, puddle, size, color) {
     ctx.restore();
   }
   ctx.fillStyle = color;
-  for (const [x, y, d] of drops) drop(ctx, x, y, d);
+  for (const [x, y, d] of drops) drawDrop(ctx, x, y, d);
   puddlePath();
   ctx.fill();
 }
@@ -181,9 +181,9 @@ export function iconStyleOf(v) {
 
 // The melting style (MenuIcon.melting): a whole snowflake when all is well or there's no reading; tight, it droops and
 // drips into a puddle; very tight, it bursts into flames.
-function melting(ctx, level, stroke, dark, size) {
+function drawMelting(ctx, level, stroke, dark, size) {
   ctx.strokeStyle = stroke;
-  if (level === 'issue') { onFire(ctx, dark, size); return; }
+  if (level === 'issue') { drawFlames(ctx, dark, size); return; }
   if (level === 'warning') {
     const tips = droopingFlake(ctx, 10, 10.5, 6.8, 1.4);
     drips(ctx, tips.map((t, k) => [t[0], t[1] - 2.4 - (k % 2) * 0.8, 1.1]), [10, 1.4, 5.5, 1.0], size, dark ? ICE : ICE_ON_LIGHT);
@@ -215,7 +215,7 @@ function tile(ctx, size, level, dark) {
   ctx.strokeStyle = '#FFFFFF';
   const tips = droopingFlake(ctx, 8.6, 9.4, 6.0, small ? 1.7 : 1.5);
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  tips.forEach((t, k) => drop(ctx, t[0], t[1] - 1.9 - (k % 2) * 0.6, 0.85));
+  tips.forEach((t, k) => drawDrop(ctx, t[0], t[1] - 1.9 - (k % 2) * 0.6, 0.85));
   ctx.beginPath();
   ctx.ellipse(8.6, 2.0, 4.2, 0.75, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -248,7 +248,7 @@ export function drawToolbarIcon(ctx, size, level, dark, style = 'badge') {
   // the menu bar box is 20 by 18, y up: flip it, and center it in the square
   ctx.translate(0, size - (size - 18 * s) / 2);
   ctx.scale(s, -s);
-  if (style === 'melting') { melting(ctx, level, dark ? '#E8EAED' : '#3C4043', dark, size); ctx.restore(); return; }
+  if (style === 'melting') { drawMelting(ctx, level, dark ? '#E8EAED' : '#3C4043', dark, size); ctx.restore(); return; }
   if (style === 'tile') { tile(ctx, size, level, dark); ctx.restore(); return; }
   ctx.strokeStyle = dark ? '#E8EAED' : '#3C4043';
   const tips = droopingFlake(ctx, 8.5, 10.2, 6.4, size <= 16 ? 1.6 : 1.4);

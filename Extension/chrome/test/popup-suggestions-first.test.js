@@ -11,12 +11,12 @@ const { tab, NOW, MIN } = await import('./helpers.js');
 const W = await import('../src/logic/words.js');
 
 let k = 0;
-const dupPair = () => { const u = `https://x.example/${k++}`; return [tab({ url: u, title: 'A', lastAccessed: NOW - MIN }), tab({ url: u, title: 'A' })]; };
+const duplicatePair = () => { const u = `https://x.example/${k++}`; return [tab({ url: u, title: 'A', lastAccessed: NOW - MIN }), tab({ url: u, title: 'A' })]; };
 // 1 suggestion: duplicates (extensions card dismissed); 2: with the extensions card too; none: a calm window
 function view({ suggestions = 1, session = false } = {}) {
   const s = { ...structuredClone(LOCAL_DEFAULTS), ...structuredClone(SESSION_DEFAULTS), level: 'light', levelChosen: true, link: { status: 'notLinked' }, extRecDismissed: suggestions < 2 };
   if (session) s.session = { active: true, tabIds: [], startedAt: NOW - MIN };
-  const tabs = suggestions ? dupPair() : [tab({ active: true })];
+  const tabs = suggestions ? duplicatePair() : [tab({ active: true })];
   const v = buildView({ tabs, s, now: NOW, focusedWindowId: 1, isMac: true, memInfo: null, version: '1.0.0' });
   return Object.assign(v, { windows: { saved: [], others: [], granted: true, risky: [], tabsHere: 3, defaultWords: 'x', day: '1 December 2026' }, migrate: { count: 0 }, merge: { others: [{ id: 2, title: 'Other', n: 3 }] } });
 }

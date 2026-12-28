@@ -14,7 +14,7 @@ export function tab(over = {}) {
 }
 
 // The context the rules read (see src/logic/view.js contextFrom), with nothing held.
-export function ctx(over = {}) {
+export function makeContext(over = {}) {
   return {
     now: NOW, level: 'balanced', leaveDelayMs: 30000, use: {}, kept: new Set(), sessionIds: null,
     audibleAt: {}, media: {}, typing: {}, frontTabId: null, autoMode: 'off', autoAllowed: false,
@@ -23,7 +23,7 @@ export function ctx(over = {}) {
 }
 
 // A use record: last active `agoMin` minutes ago, switched to `switches` times in the last 30 minutes.
-export function used(agoMin, switches = 1) {
+export function useRecord(agoMin, switches = 1) {
   const last = NOW - agoMin * MIN;
   return { last, left: last, switches: Array.from({ length: switches }, (_, i) => last - i * 1000) };
 }

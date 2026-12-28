@@ -15,24 +15,24 @@ document.documentElement.className = q.get('theme') === 'dark' ? 'dark' : 'light
 const NOW = Date.now();
 const MIN = 60000;
 let id = 0;
-const T = (title, url, over = {}) => ({ id: ++id, windowId: 1, index: id, title, url, active: false, pinned: false, audible: false, discarded: false, groupId: -1, autoDiscardable: true, lastAccessed: NOW - 3 * 60 * MIN, ...over });
+const fakeTab = (title, url, over = {}) => ({ id: ++id, windowId: 1, index: id, title, url, active: false, pinned: false, audible: false, discarded: false, groupId: -1, autoDiscardable: true, lastAccessed: NOW - 3 * 60 * MIN, ...over });
 
-const front = T('Re: Spring proposal for Harbor & Pine', 'https://mail.example.com/mail/u/0/#inbox/1', { active: true, lastAccessed: NOW });
-const call = T('Client call', 'https://meet.google.com/abc-defg-hij');
-const budget = T('Spring budget', 'https://sheets.example.com/d/budget');
-const deck = T('Spring proposal deck', 'https://slides.example.com/d/deck');
-const music = T('Lo-fi beats to focus to', 'https://video.example.com/watch?v=lofi', { audible: true });
-const sync = T('Weekly team sync', 'https://zoom.us/wc/123/join');
-const form = T('Travel expense form', 'https://forms.example.com/expenses');
-const calendar = T('Team calendar', 'https://calendar.example.com/week', { pinned: true });
-const tracker = T('Project tracker board', 'https://tracker.example.com/board/7');
-const inbox1 = T('Inbox', 'https://mail.example.com/mail/u/0/#inbox');
-const inbox2 = T('Inbox', 'https://mail.example.com/mail/u/0/#inbox');
-const budget2 = T('Spring budget', 'https://sheets.example.com/d/budget');
-const hiring = T('Hiring plan', 'https://docs.example.com/hiring', { lastAccessed: NOW - 40 * MIN });
-const notes = T('Supplier research notes', 'https://notes.example.com/supplier', { lastAccessed: NOW - 60 * MIN });
-const wiki = T('Team wiki', 'https://wiki.example.com/home', { lastAccessed: NOW - 120 * MIN, windowId: 2 });
-const asleep = Array.from({ length: Number(q.get('asleep')) || 23 }, (_, n) => T(`Article ${n + 1}`, `https://news.example.com/${n}`, { discarded: true, lastAccessed: NOW - (200 + n) * MIN, windowId: n % 2 ? 2 : 1 }));
+const front = fakeTab('Re: Spring proposal for Harbor & Pine', 'https://mail.example.com/mail/u/0/#inbox/1', { active: true, lastAccessed: NOW });
+const call = fakeTab('Client call', 'https://meet.google.com/abc-defg-hij');
+const budget = fakeTab('Spring budget', 'https://sheets.example.com/d/budget');
+const deck = fakeTab('Spring proposal deck', 'https://slides.example.com/d/deck');
+const music = fakeTab('Lo-fi beats to focus to', 'https://video.example.com/watch?v=lofi', { audible: true });
+const sync = fakeTab('Weekly team sync', 'https://zoom.us/wc/123/join');
+const form = fakeTab('Travel expense form', 'https://forms.example.com/expenses');
+const calendar = fakeTab('Team calendar', 'https://calendar.example.com/week', { pinned: true });
+const tracker = fakeTab('Project tracker board', 'https://tracker.example.com/board/7');
+const inbox1 = fakeTab('Inbox', 'https://mail.example.com/mail/u/0/#inbox');
+const inbox2 = fakeTab('Inbox', 'https://mail.example.com/mail/u/0/#inbox');
+const budget2 = fakeTab('Spring budget', 'https://sheets.example.com/d/budget');
+const hiring = fakeTab('Hiring plan', 'https://docs.example.com/hiring', { lastAccessed: NOW - 40 * MIN });
+const notes = fakeTab('Supplier research notes', 'https://notes.example.com/supplier', { lastAccessed: NOW - 60 * MIN });
+const wiki = fakeTab('Team wiki', 'https://wiki.example.com/home', { lastAccessed: NOW - 120 * MIN, windowId: 2 });
+const asleep = Array.from({ length: Number(q.get('asleep')) || 23 }, (_, n) => fakeTab(`Article ${n + 1}`, `https://news.example.com/${n}`, { discarded: true, lastAccessed: NOW - (200 + n) * MIN, windowId: n % 2 ? 2 : 1 }));
 const tabs = [front, call, budget, deck, music, sync, form, calendar, tracker, inbox1, inbox2, budget2, hiring, notes, wiki, ...asleep];
 
 const use = {
@@ -124,11 +124,11 @@ if (screen === 'migrate-running') { ui.screen = 'migrate'; Object.assign(view.mi
 if (screen === 'migrate-done') { ui.screen = 'migrate'; Object.assign(view.migrate, { count: 0, result: { moved: 36, failed: 1, removeId: 'x', removeName: 'Tab Napper' } }); }
 if (screen === 'home-later') ui.laterNote = true;
 if (protectedScreen) {
-  const ext = (name, permissions = [], over = {}) => ({ id: name, name, type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions, ...over });
+  const fakeExtension = (name, permissions = [], over = {}) => ({ id: name, name, type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions, ...over });
   ui.safe = columns([
-    ext('Vaultly Password Manager'), ext('Quiet Ad Blocker', ['declarativeNetRequest']), ext('Company sign-in', [], { installType: 'admin', mayDisable: false }),
-    ext('Harbor Credit Union Shield'), ext('Northgate single sign-on'),
-    ext('Writing helper', [], { hostPermissions: ['<all_urls>'] }), ext('Coupon finder', [], { hostPermissions: ['*://*/*'] }), ext('Screenshot tool'), ext('Read later'), ext('Tab napper'),
+    fakeExtension('Vaultly Password Manager'), fakeExtension('Quiet Ad Blocker', ['declarativeNetRequest']), fakeExtension('Company sign-in', [], { installType: 'admin', mayDisable: false }),
+    fakeExtension('Harbor Credit Union Shield'), fakeExtension('Northgate single sign-on'),
+    fakeExtension('Writing helper', [], { hostPermissions: ['<all_urls>'] }), fakeExtension('Coupon finder', [], { hostPermissions: ['*://*/*'] }), fakeExtension('Screenshot tool'), fakeExtension('Read later'), fakeExtension('Tab napper'),
   ], null, 'self', new Set(['Tab napper']));
 }
 
@@ -163,9 +163,9 @@ view.merge = { others: Array.from({ length: windowCount }, (_, n) => ({ id: n + 
 if (screen === 'merge') ui.merge = true;
 if (Number(q.get('h'))) document.getElementById('app').style.maxHeight = `${Number(q.get('h'))}px`;
 // What a tool just did (made-up results): ?screen=slept, slept-none, merged
-if (screen === 'slept') ui.done = { text: W.sleptOthers(8), undo: { kind: 'wake', tabIds: [] } };
+if (screen === 'slept') ui.done = { text: W.sleptOthersLine(8), undo: { kind: 'wake', tabIds: [] } };
 if (screen === 'slept-none') ui.done = { text: W.noneToSleep({ asleep: 5, kept: 2, chrome: 1 }), undo: null };
-if (screen === 'merged') ui.done = { text: W.merged(8, 'Team wiki'), undo: { kind: 'unmerge' } };
+if (screen === 'merged') ui.done = { text: W.mergedLine(8, 'Team wiki'), undo: { kind: 'unmerge' } };
 
 // &sug=N: how many suggestions the row says (0: no row), for the renders
 if (q.get('sug') != null) view.suggestions = Number(q.get('sug')) ? { count: Number(q.get('sug')), recommended: view.suggestions.recommended || 'Reload 1 tab' } : { count: 0, recommended: null };

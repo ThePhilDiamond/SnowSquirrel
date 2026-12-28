@@ -4,7 +4,7 @@
 // comes forward; and "I use Chat" holds for Snow Squirrel's request too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boot, pager } from './worker-days-link.mjs';
+import { boot, pageSender } from './worker-days-link.mjs';
 import * as WORDS from '../src/logic/words.js';
 
 test("Snow Squirrel's Chat request acts only where this profile counts Chat, and never on a tab it could cost", async () => {
@@ -14,7 +14,7 @@ test("Snow Squirrel's Chat request acts only where this profile counts Chat, and
   const inbox = 'https://mail.google.com/mail/u/0/?tab=rm&ogbl#inbox';
   const gmail = W.tab({ windowId: 1, url: inbox, title: 'Inbox' });
   const ch = await b.load();
-  const page = pager(W);
+  const page = pageSender(W);
   page(gmail, { type: 'loaded', at: W.clock() - 3600e3 });
   await W.settle(200);
 

@@ -35,7 +35,7 @@ async function dialog() {
   field().fire('input', { target: field() });
 }
 const press = () => click('window-save');
-const letGo = async (reply) => { H.reply = () => ({ view: H.view, ...reply }); H.hold.shift()(); H.hold = null; await flush(); };
+const releaseReply = async (reply) => { H.reply = () => ({ view: H.view, ...reply }); H.hold.shift()(); H.hold = null; await flush(); };
 
 test('before the press, the line under the field says what the folder will be called', async () => {
   await dialog();
@@ -87,7 +87,7 @@ test('pressed: a bar and the count in the button\'s place, focus there, the fiel
   field().fire('keydown', { key: 'Enter', isComposing: false, target: field() });
   await flush();
   assert.equal(saves().length, sent, 'Enter in the field sends nothing more');
-  await letGo(SAVED);
+  await releaseReply(SAVED);
 });
 
 test('saved: a tick and what was saved, the line says the folder\'s name as saved, and focus stays; the window closes it', async () => {
@@ -116,7 +116,7 @@ test('a save that fails brings Save and close back, with why, and focus on it; t
   await dialog();
   H.hold = [];
   await press();
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   assert.equal(status(), null);
   assert.ok(key('window-save'));
   assert.equal(focused(), 'window-save');
@@ -153,7 +153,7 @@ test('the dialog closed while saving opens again still saving, and a press then 
   field().fire('keydown', { key: 'Enter', isComposing: false, target: field() });
   await flush();
   assert.equal(saves().length, sent);
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   assert.ok(key('window-save'), 'the button back once the save is over');
 });
 
@@ -173,7 +173,7 @@ test('a press while Chrome asks about bookmarks does nothing: one question, and 
     H.hold = [];
     asked[0](true); await flush();
     assert.equal(saves().length, sent + 1, 'one save');
-    await letGo({ said: W.WINDOWS_FAILED, saved: false });
+    await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   } finally { chrome.permissions.request = real; }
 });
 
@@ -183,7 +183,7 @@ test('a save that fails after the dialog was closed, still on Tools, opens it ag
   await press();
   await click('close-dialog');
   assert.equal(field(), null);
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   assert.ok(field(), 'the dialog is open again');
   assert.equal(key('window-said')?.textContent, W.WINDOWS_FAILED);
   assert.equal(focused(), 'window-save');
@@ -196,7 +196,7 @@ test('on another tool when a save fails: the person stays there, hears why, and 
   await press();
   await click('close-dialog');
   await click('windows');
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   assert.equal(field(), null, 'still on Saved windows, nothing opened over it');
   await flush();
   assert.equal(say.textContent, W.WINDOWS_FAILED, 'said aloud');
@@ -212,21 +212,21 @@ test('a change in Chrome while saving does not redraw the dialog; the save\'s ow
   await dialog();
   H.hold = [];
   await press();
-  const views = () => H.sent.filter((m) => m.type === 'view').length;
-  const before = views();
+  const viewCount = () => H.sent.filter((m) => m.type === 'view').length;
+  const before = viewCount();
   H.storageChanged();
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(views(), before, 'no refresh while the dialog shows the save');
+  assert.equal(viewCount(), before, 'no refresh while the dialog shows the save');
   await click('close-dialog');
   H.storageChanged();
   await new Promise((r) => setTimeout(r, 300));
-  assert.ok(views() > before, 'with the dialog closed, the list keeps up');
-  const after = views();
+  assert.ok(viewCount() > before, 'with the dialog closed, the list keeps up');
+  const after = viewCount();
   await click('save-window');
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   H.storageChanged();
   await new Promise((r) => setTimeout(r, 300));
-  assert.ok(views() > after, 'and refreshes again after');
+  assert.ok(viewCount() > after, 'and refreshes again after');
 });
 
 test('with nothing to count, saving says no number', async () => {
@@ -238,7 +238,7 @@ test('the worker says the window stays open after all: Save and close comes back
   await dialog();
   H.hold = [];
   await press();
-  await letGo({ ...SAVED, windowId: 7 });
+  await releaseReply({ ...SAVED, windowId: 7 });
   assert.equal(status(), W.windowsSaved(2));
   H.onMessage({ type: 'windowStayed', windowId: 8, said: W.WINDOWS_STAYED });
   await flush();
@@ -259,7 +259,7 @@ test('a save that stayed open, then a second save: the first one\'s timer is gon
   await dialog();
   H.hold = [];
   await press();
-  await letGo({ ...SAVED, windowId: 9 });
+  await releaseReply({ ...SAVED, windowId: 9 });
   const first = timers.filter((t) => t.live && t.ms === 3 * SAVED_CLOSE_MS);
   assert.equal(first.length, 1);
   H.onMessage({ type: 'windowStayed', windowId: 9, said: W.WINDOWS_STAYED });
@@ -267,7 +267,7 @@ test('a save that stayed open, then a second save: the first one\'s timer is gon
   assert.equal(first[0].live, false, 'cleared when the window stayed open');
   H.hold = [];
   await press();
-  await letGo({ ...SAVED, windowId: 9 });
+  await releaseReply({ ...SAVED, windowId: 9 });
   assert.equal(timers.filter((t) => t.live && t.ms === 3 * SAVED_CLOSE_MS).length, 1, 'one timer, the second save\'s');
   assert.equal(status(), W.windowsSaved(2));
   H.onMessage({ type: 'windowStayed', windowId: 9, said: W.WINDOWS_STAYED_GONE });
@@ -283,7 +283,7 @@ test('the worker\'s word that the window stays open, arriving before the Save re
   H.onMessage({ type: 'windowStayed', windowId: 12, said: W.WINDOWS_STAYED_GONE });
   await flush();
   assert.equal(status(), W.windowsSaving(3), 'still saving until the reply says which window');
-  await letGo({ ...SAVED, windowId: 11 });
+  await releaseReply({ ...SAVED, windowId: 11 });
   assert.equal(status(), null);
   assert.equal(key('window-said')?.textContent, W.WINDOWS_STAYED, 'this window\'s reason, not the other\'s');
   assert.ok(key('window-save'));
@@ -296,9 +296,9 @@ test('a reason kept from one save is gone at the next', async () => {
   H.hold = [];
   await press();
   H.onMessage({ type: 'windowStayed', windowId: 13, said: W.WINDOWS_STAYED });
-  await letGo({ said: W.WINDOWS_FAILED, saved: false });
+  await releaseReply({ said: W.WINDOWS_FAILED, saved: false });
   H.hold = [];
   await press();
-  await letGo({ ...SAVED, windowId: 13 });
+  await releaseReply({ ...SAVED, windowId: 13 });
   assert.equal(status(), W.windowsSaved(2), 'the old message does not end this save');
 });

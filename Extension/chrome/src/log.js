@@ -58,7 +58,7 @@ export function kept(all, now, cleared) {
 }
 
 // For promise chains: logs the error as well as printing it, so a failure in a test shows up on the Log page.
-export function oops(e) {
+export function logError(e) {
   console.error(e);
   const where = String(e?.stack || '').split('\n').slice(1, 2).join('').trim();
   log('error', String(e?.message || e), where ? { where } : null);
