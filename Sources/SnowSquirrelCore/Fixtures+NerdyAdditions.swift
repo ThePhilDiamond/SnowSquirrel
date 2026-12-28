@@ -22,7 +22,11 @@ extension Fixture {
         }
         // exact stretches of time before 8:44am, so a day the clocks change on gives the same lengths
         func ago(_ seconds: TimeInterval) -> Date { morning.addingTimeInterval(-seconds) }
-        let night = ago(10 * 3600 + 44 * 60), early = ago(2 * 3600 + 44 * 60), older = ago(2 * 86400 + 10 * 3600 + 44 * 60)
+        // typed step by step: as one line of sums, some compilers give up on it
+        let hour: TimeInterval = 3600, day: TimeInterval = 86400, past: TimeInterval = 44 * 60
+        let night: Date = ago(10 * hour + past)
+        let early: Date = ago(2 * hour + past)
+        let older: Date = ago(2 * day + 10 * hour + past)
         want(night, "Up: 10 hours 44 minutes, since yesterday at \(Fmt.clock(night))")
         want(early, "Up: 2 hours 44 minutes, since \(Fmt.clock(early))")
         want(older, "Up: 2 days, 10 hours, since \(Fmt.day(older)) at \(Fmt.clock(older))")
