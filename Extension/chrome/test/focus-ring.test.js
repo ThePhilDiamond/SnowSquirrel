@@ -35,13 +35,13 @@ async function probe() {
 const opts = { skip: CHROME ? false : 'no Chrome found (set CHROME)' };
 let rows;
 const get = async () => (rows ||= await probe());
-const where = (r) => `${r.key}, ${r.theme}, ${r.label}`;
+const rowLabel = (r) => `${r.key}, ${r.theme}, ${r.label}`;
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-const rgb = (c) => '#' + c.match(/\d+(\.\d+)?/g).slice(0, 3).map((n) => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');
+const rgbToHex = (c) => '#' + c.match(/\d+(\.\d+)?/g).slice(0, 3).map((n) => Math.round(Number(n)).toString(16).padStart(2, '0')).join('');
 
 test('the probe measured every control, light and dark, Merge closed and open', opts, async () => {
   const r = await get();
@@ -57,23 +57,23 @@ test('the probe measured every control, light and dark, Merge closed and open', 
 
 test('every control shows a ring when the keyboard focuses it', opts, async () => {
   for (const x of await get()) {
-    assert.ok(x.focusVisible, `not :focus-visible (${where(x)})`);
-    assert.equal(x.style, 'solid', `no ring (${where(x)})`);
-    assert.ok(x.width >= 2, `ring ${x.width}px wide (${where(x)})`);
+    assert.ok(x.focusVisible, `not :focus-visible (${rowLabel(x)})`);
+    assert.equal(x.style, 'solid', `no ring (${rowLabel(x)})`);
+    assert.ok(x.width >= 2, `ring ${x.width}px wide (${rowLabel(x)})`);
   }
 });
 
 test('no part of any ring is cut off by the card, the middle, or the popup', opts, async () => {
   for (const x of await get()) {
     for (const c of x.clips) {
-      for (const [side, px] of Object.entries(c.overhang)) assert.ok(px < 0.5, `${px}px of the ring's ${side} is outside ${c.clip} (${where(x)})`);
-      assert.equal(c.cornersOutside, 0, `a curve of the ring is outside ${c.clip}'s rounded corner (${where(x)})`);
+      for (const [side, px] of Object.entries(c.overhang)) assert.ok(px < 0.5, `${px}px of the ring's ${side} is outside ${c.clip} (${rowLabel(x)})`);
+      assert.equal(c.cornersOutside, 0, `a curve of the ring is outside ${c.clip}'s rounded corner (${rowLabel(x)})`);
     }
   }
 });
 
 test('the ring is at least 3:1 against what is behind it, in light and dark', opts, async () => {
-  for (const x of await get()) assert.ok(ratio(rgb(x.color), rgb(x.behind)) >= 3, `${rgb(x.color)} on ${rgb(x.behind)} (${where(x)})`);
+  for (const x of await get()) assert.ok(ratio(rgbToHex(x.color), rgbToHex(x.behind)) >= 3, `${rgbToHex(x.color)} on ${rgbToHex(x.behind)} (${rowLabel(x)})`);
 });
 
 test('with forced colors the ring is still drawn inside the row, in the system highlight', () => {

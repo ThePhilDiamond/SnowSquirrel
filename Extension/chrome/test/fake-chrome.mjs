@@ -32,7 +32,7 @@ export function install({ inPlace = true } = {}) {
 
   // ---- events ----
   const listeners = {};
-  const ev = (name) => ({
+  const fakeEvent = (name) => ({
     addListener: (f) => { (listeners[name] ||= []).push(f); },
     removeListener: (f) => { listeners[name] = (listeners[name] || []).filter((g) => g !== f); },
     hasListener: () => false,
@@ -49,7 +49,7 @@ export function install({ inPlace = true } = {}) {
   const refuse = { discard: new Set(), update: new Set(), move: new Set() };
   const groups = new Map(); // a group's title, color, and collapsed, by its ID
   let nextGroup = 900;
-  const slowScript = new Set(); // tab IDs whose executeScript never answers (the 1-second race in titleMark wins)
+  const slowScript = new Set(); // tab IDs whose executeScript never answers (the 1-second race in setSleepMark wins)
   const copy = (o) => (o ? structuredClone(o) : o);
   const local = {}; const session = {};
   const area = (obj) => ({
@@ -81,14 +81,14 @@ export function install({ inPlace = true } = {}) {
       id: 'fakeextid', getManifest: () => ({ version: '9.9.9' }), getURL: (p) => `chrome-extension://fakeextid${p.startsWith('/') ? '' : '/'}${p}`,
       connectNative: () => { throw new Error('no host'); }, lastError: undefined,
       getPlatformInfo: async () => ({ os: 'mac' }),
-      onMessage: ev('runtime.onMessage'), onInstalled: ev('runtime.onInstalled'), onStartup: ev('runtime.onStartup'), onConnect: ev('runtime.onConnect'),
+      onMessage: fakeEvent('runtime.onMessage'), onInstalled: fakeEvent('runtime.onInstalled'), onStartup: fakeEvent('runtime.onStartup'), onConnect: fakeEvent('runtime.onConnect'),
     },
-    storage: { local: area(local), session: area(session), onChanged: ev('storage.onChanged') },
-    alarms: { create: () => {}, get: async () => ({ name: 'tick' }), clear: async () => {}, onAlarm: ev('alarms.onAlarm') },
+    storage: { local: area(local), session: area(session), onChanged: fakeEvent('storage.onChanged') },
+    alarms: { create: () => {}, get: async () => ({ name: 'tick' }), clear: async () => {}, onAlarm: fakeEvent('alarms.onAlarm') },
     action: { setIcon: async () => {}, setBadgeText: async () => {}, setTitle: async () => {}, openPopup: async () => {} },
-    contextMenus: { create: () => {}, update: () => {}, removeAll: (cb) => cb && cb(), onClicked: ev('contextMenus.onClicked') },
-    commands: { getAll: async () => [], onCommand: ev('commands.onCommand') },
-    permissions: { contains: async () => false, onAdded: ev('permissions.onAdded'), onRemoved: ev('permissions.onRemoved') },
+    contextMenus: { create: () => {}, update: () => {}, removeAll: (cb) => cb && cb(), onClicked: fakeEvent('contextMenus.onClicked') },
+    commands: { getAll: async () => [], onCommand: fakeEvent('commands.onCommand') },
+    permissions: { contains: async () => false, onAdded: fakeEvent('permissions.onAdded'), onRemoved: fakeEvent('permissions.onRemoved') },
     scripting: {
       executeScript: ({ target }) => { calls.executeScript.push(target.tabId); return slowScript.has(target.tabId) ? new Promise(() => {}) : Promise.resolve([{ result: true }]); },
       getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {},
@@ -124,8 +124,8 @@ export function install({ inPlace = true } = {}) {
       },
       remove: async (id) => { windows.delete(id); tabs = tabs.filter((t) => t.windowId !== id); },
       update: async () => {},
-      onFocusChanged: ev('windows.onFocusChanged'), onBoundsChanged: ev('windows.onBoundsChanged'),
-      onCreated: ev('windows.onCreated'), onRemoved: ev('windows.onRemoved'),
+      onFocusChanged: fakeEvent('windows.onFocusChanged'), onBoundsChanged: fakeEvent('windows.onBoundsChanged'),
+      onCreated: fakeEvent('windows.onCreated'), onRemoved: fakeEvent('windows.onRemoved'),
     },
     tabs: {
       query: async (q = {}) => tabs.filter((t) =>
@@ -173,8 +173,8 @@ export function install({ inPlace = true } = {}) {
         moveTabs(list, windowId, index);
         return list.map((id) => copy(tabs.find((x) => x.id === id)));
       },
-      onActivated: ev('tabs.onActivated'), onCreated: ev('tabs.onCreated'), onRemoved: ev('tabs.onRemoved'), onReplaced: ev('tabs.onReplaced'),
-      onUpdated: ev('tabs.onUpdated'), onMoved: ev('tabs.onMoved'), onAttached: ev('tabs.onAttached'),
+      onActivated: fakeEvent('tabs.onActivated'), onCreated: fakeEvent('tabs.onCreated'), onRemoved: fakeEvent('tabs.onRemoved'), onReplaced: fakeEvent('tabs.onReplaced'),
+      onUpdated: fakeEvent('tabs.onUpdated'), onMoved: fakeEvent('tabs.onMoved'), onAttached: fakeEvent('tabs.onAttached'),
     },
   };
   globalThis.chrome = chrome;

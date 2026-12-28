@@ -22,7 +22,7 @@
     }
   }
 
-  function editable(el) {
+  function typingBox(el) {
     if (!el || el.nodeType !== 1) return null;
     if (el instanceof HTMLTextAreaElement) return el;
     if (el instanceof HTMLInputElement) return TEXT_INPUTS.has(el.type) ? el : null;
@@ -56,14 +56,14 @@
   }
 
   document.addEventListener('input', (e) => {
-    const el = editable(e.composedPath ? e.composedPath()[0] : e.target);
+    const el = typingBox(e.composedPath ? e.composedPath()[0] : e.target);
     if (el) { edited.add(el); check(); }
   }, true);
   document.addEventListener('submit', () => setTimeout(check, 1500), true);
 
   // Injected into a page that was already open: text typed before now still counts.
   for (const el of document.querySelectorAll('input, textarea')) {
-    if (editable(el) && unsent(el)) edited.add(el);
+    if (typingBox(el) && unsent(el)) edited.add(el);
   }
   // Said once at the start of every page, even when there's nothing: it replaces whatever the last page in this
   // frame reported, so a draft or a call on the page before doesn't keep this one held.

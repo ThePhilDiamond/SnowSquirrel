@@ -15,7 +15,7 @@ async function start(setup, { inPlace = true, level = 'focus', leaveDelayMs = 30
   return { W, CH };
 }
 const awake = (W, id) => !W.byId(id).discarded;
-const inWindow = (W, w) => W.tabs().filter((t) => t.windowId === w).sort((a, b) => a.index - b.index);
+const windowTabs = (W, w) => W.tabs().filter((t) => t.windowId === w).sort((a, b) => a.index - b.index);
 const undo = (CH, r) => CH.act({ action: 'undo', token: r.undo });
 
 test('Sleep others sleeps every other tab in this window that can sleep, and Undo wakes them as just used', async () => {
@@ -127,7 +127,7 @@ test('Sleep tab brings the next tab forward, sleeps the one you were on, and Und
     ids = { front: W.tab({ windowId: 1, active: true, title: 'Inbox' }).id, next: W.tab({ windowId: 1 }).id };
   });
   const r = await CH.act({ action: 'sleepTab' });
-  assert.equal(r.said, Words.sleptTab('Inbox'));
+  assert.equal(r.said, Words.sleptTabLine('Inbox'));
   assert.ok(W.byId(ids.next).active, 'the next tab is in front');
   assert.ok(!awake(W, ids.front), 'the tab you were on is asleep');
   assert.deepEqual((await CH.store.load()).undo.front, ids.front);
@@ -179,18 +179,18 @@ test('Merge brings another window\'s tabs here, pinned with pinned and groups wh
   const view = await CH.viewFor();
   assert.deepEqual(view.merge.others, [{ id: 2, title: 'Team wiki', n: 4 }]);
   const r = await CH.act({ action: 'merge', from: 2 });
-  assert.equal(r.said, Words.merged(4, 'Team wiki'));
-  assert.deepEqual(inWindow(W, 1).map((t) => t.id), [ids.herePin, ids.pin, ids.here, ids.g1, ids.g2, ids.loose], 'pinned with pinned, then in their own order');
+  assert.equal(r.said, Words.mergedLine(4, 'Team wiki'));
+  assert.deepEqual(windowTabs(W, 1).map((t) => t.id), [ids.herePin, ids.pin, ids.here, ids.g1, ids.g2, ids.loose], 'pinned with pinned, then in their own order');
   assert.ok(W.byId(ids.pin).pinned, 'a pinned tab stays pinned');
   assert.equal(W.byId(ids.g1).groupId, 7, 'a group stays a group');
   assert.ok(W.byId(ids.loose).discarded, 'a tab asleep stays asleep');
   const u = await undo(CH, r);
-  assert.equal(u.said, Words.unmerged(4));
+  assert.equal(u.said, Words.unmergedLine(4));
   const w = W.tabs().find((t) => t.id === ids.pin).windowId;
-  assert.deepEqual(inWindow(W, w).map((t) => t.id), [ids.pin, ids.g1, ids.g2, ids.loose], 'back in their order, with no new tab left over');
+  assert.deepEqual(windowTabs(W, w).map((t) => t.id), [ids.pin, ids.g1, ids.g2, ids.loose], 'back in their order, with no new tab left over');
   assert.equal(W.byId(ids.g1).groupId, 7, 'the group, whole');
   assert.deepEqual(W.calls.windowsCreated.at(-1), { focused: false, left: 40, top: 50, width: 900, height: 700 }, 'where the window was');
-  assert.deepEqual(inWindow(W, 1).map((t) => t.id), [ids.herePin, ids.here]);
+  assert.deepEqual(windowTabs(W, 1).map((t) => t.id), [ids.herePin, ids.here]);
 });
 
 test('Undo of a merge moves only the tabs merged: a tab dragged into the group stays, one taken out goes back grouped', async () => {
@@ -201,10 +201,10 @@ test('Undo of a merge moves only the tabs merged: a tab dragged into the group s
   W.byId(ids.here).groupId = 7;
   W.byId(ids.g1).groupId = -1;
   const u = await undo(CH, r);
-  assert.equal(u.said, Words.unmerged(4));
+  assert.equal(u.said, Words.unmergedLine(4));
   assert.equal(W.byId(ids.here).windowId, 1, 'the tab that was here stays here');
   const w = W.byId(ids.pin).windowId;
-  assert.deepEqual(inWindow(W, w).map((t) => t.id).sort(), [ids.pin, ids.g1, ids.g2, ids.loose].sort());
+  assert.deepEqual(windowTabs(W, w).map((t) => t.id).sort(), [ids.pin, ids.g1, ids.g2, ids.loose].sort());
   const g = W.byId(ids.g1).groupId;
   assert.ok(g > 0 && W.byId(ids.g2).groupId === g, 'the merged group made again around its own tabs');
   assert.deepEqual({ title: W.groups.get(g).title, color: W.groups.get(g).color }, { title: 'Research', color: 'green' }, 'with its name and color');
@@ -215,7 +215,7 @@ test('Merge records only what moved; Undo after every move fails leaves no windo
   const { W, CH } = await start((W) => { ids = mergeSetup(W); });
   W.refuse.move.add(ids.loose);
   const r = await CH.act({ action: 'merge', from: 2 });
-  assert.equal(r.said, Words.merged(3, 'Team wiki'), 'the tab that would not move is not counted');
+  assert.equal(r.said, Words.mergedLine(3, 'Team wiki'), 'the tab that would not move is not counted');
   assert.equal(W.byId(ids.loose).windowId, 2);
   assert.ok(!JSON.stringify((await CH.store.load()).undo).includes(`${ids.loose}`), 'and is not in the undo record');
   for (const id of [ids.pin, ids.g1, ids.g2]) W.refuse.move.add(id);
@@ -256,7 +256,7 @@ test('Merge names a window whose tab in front has no title by its address, in it
     W.tab({ windowId: 2, active: true, title: '', url: 'https://docs.example/x' });
   });
   assert.equal((await CH.viewFor()).merge.others[0].title, 'https://docs.example/x');
-  assert.equal((await CH.act({ action: 'merge', from: 2 })).said, Words.merged(1, 'https://docs.example/x'));
+  assert.equal((await CH.act({ action: 'merge', from: 2 })).said, Words.mergedLine(1, 'https://docs.example/x'));
 });
 
 test('Merge never takes from the same window, an Incognito window into a normal one, or a window that closed', async () => {

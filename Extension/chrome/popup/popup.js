@@ -94,7 +94,7 @@ function followResult() {
   if (until === resultUntil) return;
   clearTimeout(resultTimer);
   resultUntil = until;
-  if (until != null) resultTimer = setTimeout(() => { resultUntil = null; soon(); }, Math.max(0, until - Date.now()) + 50);
+  if (until != null) resultTimer = setTimeout(() => { resultUntil = null; redrawSoon(); }, Math.max(0, until - Date.now()) + 50);
 }
 
 async function refresh() {
@@ -105,7 +105,7 @@ async function refresh() {
   // Snow Squirrel's "Turn off extensions" opens Protected, at its extensions; Chrome only asks for a permission after a
   // click, so without it yet, the part shows its Allow button.
   if (view.openScreen === 'safe') {
-    await loadSafe();
+    await loadSafeList();
     ui.screen = 'protected';
     dropDialog();
   }
@@ -134,16 +134,16 @@ async function act(m) {
 }
 
 // Protected's extensions, read when pausing is on and Chrome allows reading them.
-async function loadSafe() {
+async function loadSafeList() {
   ui.safe = view.settings.restEnabled && view.settings.managementGranted ? await ask({ type: 'safe' }) : null;
 }
 
-async function openSafe() {
+async function openSafeList() {
   // Chrome's "Manage your apps, extensions, and themes" permission is asked for only here, when first used.
   const granted = await chrome.permissions.request({ permissions: ['management'] }).catch(() => false);
   if (!granted) { announce(W.PAUSE_REFUSED); return; }
   view = await ask({ type: 'view' });
-  await loadSafe();
+  await loadSafeList();
   ui.screen = 'protected';
 }
 
@@ -153,7 +153,7 @@ async function openSafe() {
 // dialog and focus on it. A tab found risky only now (the view was a moment old) asks as the first press does, so the
 // next press saves. With the dialog closed but Saved windows or Tools still open, the dialog opens again to say why, since the
 // window is still open; on another tool, why waits for the dialog's next opening.
-function notSaved(said, riskyNow) {
+function showSaveFailed(said, riskyNow) {
   clearTimeout(savedTimer);
   savedTimer = null;
   ui.windowSaving = null;
@@ -211,7 +211,7 @@ async function runTool(m, from) {
 
 async function openTool(screen) {
   if (ui.screen === screen) { on.home(); return; }
-  if (screen === 'protected') await loadSafe();
+  if (screen === 'protected') await loadSafeList();
   clearDone();
   ui.merge = false;
   ui.screen = screen;
@@ -335,7 +335,7 @@ const on = {
     if (r.saved) {
       ui.windowSaving = 'saved';
       ui.windowSaved = { said: r.said, name: r.name, windowId: r.windowId };
-      if (stayedEarly.has(r.windowId)) { stayedOpen(stayedEarly.get(r.windowId)); return; }
+      if (stayedEarly.has(r.windowId)) { showStayedOpen(stayedEarly.get(r.windowId)); return; }
       draw();
       savedTimer = setTimeout(() => {
         if (ui.windowSaving !== 'saved') return;
@@ -347,7 +347,7 @@ const on = {
       }, SAVED_GONE_MS);
       return;
     }
-    notSaved(r.said, r.view.windows.risky.length > 0);
+    showSaveFailed(r.said, r.view.windows.risky.length > 0);
   },
   // Asking in a row; Cancel puts focus back on the button that asked.
   askWindow(id, action) {
@@ -388,7 +388,7 @@ const on = {
   closeDuplicates() { act({ action: 'closeDuplicates' }); },
   closedDupsSeen() { act({ action: 'closedDupsSeen' }); },
   // turns pausing on (saved first, since Chrome's question can close the popup), asks Chrome, then opens the lists
-  async extRecAllow() { await act({ action: 'restEnabled', on: true }); await openSafe(); draw(); },
+  async extRecAllow() { await act({ action: 'restEnabled', on: true }); await openSafeList(); draw(); },
   extRecLater() { act({ action: 'extRecLater' }); },
   reloadOld() { act({ action: 'reloadOld' }); },
   chatOpen() { act({ action: 'chatOpen' }); },
@@ -478,9 +478,9 @@ const on = {
       if (!granted) { await act({ action: 'restEnabled', on: false }); announce(W.PAUSE_REFUSED); return; }
     }
     // Protected's lists appear under the switch once pausing is on and allowed.
-    if (ui.screen === 'protected') { view = await ask({ type: 'view' }); await loadSafe(); draw(); }
+    if (ui.screen === 'protected') { view = await ask({ type: 'view' }); await loadSafeList(); draw(); }
   },
-  async openSafe() { await openSafe(); draw(); },
+  async openSafe() { await openSafeList(); draw(); },
   async safeMove(id, toAlwaysOn) {
     await act({ action: 'safeMove', id, toAlwaysOn });
     ui.safe = await ask({ type: 'safe' });
@@ -506,12 +506,12 @@ function tryRisky(row, action) {
 let pending = null;
 let scrolledAt = 0;
 document.addEventListener('scroll', () => { scrolledAt = Date.now(); }, { capture: true, passive: true });
-function soon() {
+function redrawSoon() {
   clearTimeout(pending);
   pending = setTimeout(() => {
     // not while the dialog shows a save: it draws each step itself, and a redraw would have it read again
     if (ui.windowSaving && ui.saveDialog) return;
-    if (Date.now() - scrolledAt < 400) { soon(); return; }
+    if (Date.now() - scrolledAt < 400) { redrawSoon(); return; }
     // Not while the group name is being typed: a redraw would move the caret and break input methods.
     // nor while a saved window's words are being typed
     const typingWords = document.activeElement?.dataset?.key === 'window-words';
@@ -522,21 +522,21 @@ function soon() {
     if ((ui.screen === 'home' && !ui.ending && !typingWords) || ['settings', 'protected', 'suggestions', 'migrate', 'windows'].includes(ui.screen)) refresh().catch(console.error);
   }, 200);
 }
-chrome.storage.onChanged.addListener(soon);
+chrome.storage.onChanged.addListener(redrawSoon);
 
 // The worker said a saved window stays open after all (its folder removed meanwhile, a late tab not added): this
 // popup, which said the window would close, says why instead.
 // It can arrive before the save's own answer does (a slow worker), so until then it is kept by window.
 const stayedEarly = new Map();
-function stayedOpen(said) {
+function showStayedOpen(said) {
   announce(said);
-  notSaved(said, false);
+  showSaveFailed(said, false);
   refresh().catch(console.error);
 }
 chrome.runtime.onMessage.addListener((m) => {
   if (m?.type !== 'windowStayed') return;
   if (ui.windowSaving === 'saving') stayedEarly.set(m.windowId, m.said);
-  else if (ui.windowSaving === 'saved' && ui.windowSaved?.windowId === m.windowId) stayedOpen(m.said);
+  else if (ui.windowSaving === 'saved' && ui.windowSaved?.windowId === m.windowId) showStayedOpen(m.said);
 });
 
 // Escape closes the save dialog, back to the tool, rather than the whole popup; Tab stays inside the dialog, since
@@ -549,7 +549,7 @@ document.addEventListener('keydown', (e) => {
     on.closeDialog();
   }
 }, { capture: true });
-for (const ev of [chrome.tabs.onUpdated, chrome.tabs.onRemoved, chrome.tabs.onCreated, chrome.tabs.onActivated]) ev.addListener(soon);
+for (const ev of [chrome.tabs.onUpdated, chrome.tabs.onRemoved, chrome.tabs.onCreated, chrome.tabs.onActivated]) ev.addListener(redrawSoon);
 
 refresh().catch((e) => {
   root.textContent = `${W.NAME} could not load: ${e.message}`;
@@ -559,7 +559,7 @@ refresh().catch((e) => {
 // toolbar icon's color (src/worker.js, refreshBadge).
 {
   const dark = window.matchMedia('(prefers-color-scheme: dark)');
-  const tell = () => chrome.runtime.sendMessage({ type: 'act', action: 'theme', dark: dark.matches }).catch(() => {});
-  tell();
-  dark.addEventListener('change', tell);
+  const sendDarkMode = () => chrome.runtime.sendMessage({ type: 'act', action: 'theme', dark: dark.matches }).catch(() => {});
+  sendDarkMode();
+  dark.addEventListener('change', sendDarkMode);
 }

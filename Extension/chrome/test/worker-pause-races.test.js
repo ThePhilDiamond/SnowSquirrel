@@ -8,7 +8,7 @@ import { install, loadWorker } from './fake-chrome.mjs';
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-const ext = (id, name) => ({ id, name, type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
+const fakeExtension = (id, name) => ({ id, name, type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
 const hold = () => { let release; const p = new Promise((r) => { release = r; }); return { p, release }; };
 
 test('a setting changed or a pause ended while Chrome answers leaves every extension on', async () => {
@@ -20,15 +20,15 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   let listing = null;
   let slow = null; // [id, holdHandle]: that extension's turn-off call is slow
   chrome.permissions.contains = async () => true;
-  chrome.management.getAll = async () => { if (listing) await listing.p; return [ext(A, 'Coupon finder'), ext(B, 'Price tracker')]; };
+  chrome.management.getAll = async () => { if (listing) await listing.p; return [fakeExtension(A, 'Coupon finder'), fakeExtension(B, 'Price tracker')]; };
   chrome.management.setEnabled = async (id, v) => {
     calls.push([id, v]);
     if (!v && slow && slow[0] === id) await slow[1].p;
     on[id] = v;
   };
-  chrome.management.get = async (id) => ({ ...ext(id, id), enabled: on[id] });
+  chrome.management.get = async (id) => ({ ...fakeExtension(id, id), enabled: on[id] });
   const ch = await loadWorker(W);
-  const fresh = async (patch = {}) => {
+  const resetState = async (patch = {}) => {
     await ch.store.save({ restEnabled: true, session: null, auto: { mode: 'off', fineSince: null }, rest: { ids: [], session: false, memory: false }, safeList: { decided: false, alwaysOn: [], rest: [] }, ...patch });
     calls = []; on[A] = true; on[B] = true;
   };
@@ -36,7 +36,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   const bNeverOff = () => assert.equal(calls.some(([id, v]) => id === B && !v), false);
 
   // 1. Pause extensions turned off while Chrome lists them: no pause recorded, nothing turned off
-  await fresh();
+  await resetState();
   listing = hold();
   let started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -48,7 +48,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   assert.deepEqual((await ch.store.load()).rest, { ids: [], session: false, memory: false });
 
   // 2. the session ended while Chrome lists them: no pause recorded with no session left to end it
-  await fresh();
+  await resetState();
   listing = hold();
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -60,7 +60,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   assert.deepEqual((await ch.store.load()).rest, { ids: [], session: false, memory: false });
 
   // 3. B moved to Always on while Chrome lists them: B is never turned off
-  await fresh();
+  await resetState();
   listing = hold();
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -74,7 +74,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
 
   // 4. Pause extensions turned off while A is being turned off for Snow Squirrel's request: B is never turned off, A
   // comes back on, and the answer says nothing paused
-  await fresh({ auto: { mode: 'veryTight', fineSince: null } });
+  await resetState({ auto: { mode: 'veryTight', fineSince: null } });
   slow = [A, hold()];
   let asked = ch.answerLinkRequest({ action: 'restExtensions' });
   await W.settle(100);
@@ -87,7 +87,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
 
   // 5. the level moved off Auto while A is being turned off for memory: the pause for memory has ended, so B is
   // never turned off and A comes back on
-  await fresh({ level: 'auto', auto: { mode: 'veryTight', fineSince: null } });
+  await resetState({ level: 'auto', auto: { mode: 'veryTight', fineSince: null } });
   slow = [A, hold()];
   asked = ch.answerLinkRequest({ action: 'restExtensions' });
   await W.settle(100);
@@ -98,7 +98,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   bNeverOff(); allOn();
 
   // 6. B moved to Always on while A is being turned off for a session: B is never turned off, and A stays paused
-  await fresh();
+  await resetState();
   slow = [A, hold()];
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -112,7 +112,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   allOn();
 
   // 7. the session ended while B's turn-off call is still with Chrome: the wake waits for it, so B ends on
-  await fresh();
+  await resetState();
   slow = [B, hold()];
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -125,7 +125,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   assert.deepEqual((await ch.store.load()).rest.ids, []);
 
   // 8. B moved to Always on while B's turn-off call is still with Chrome: the move waits its turn, so B ends on
-  await fresh();
+  await resetState();
   slow = [B, hold()];
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);
@@ -137,7 +137,7 @@ test('a setting changed or a pause ended while Chrome answers leaves every exten
   await ch.act({ action: 'endSession' });
 
   // 9. B moved to Always on before the pause reached it: the pause skips it, and the move asks Chrome nothing
-  await fresh();
+  await resetState();
   slow = [A, hold()];
   started = ch.act({ action: 'startSession', tabIds: [] });
   await W.settle(100);

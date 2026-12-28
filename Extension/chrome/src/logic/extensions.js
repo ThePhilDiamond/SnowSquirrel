@@ -26,7 +26,7 @@ const ACCESS_NAMES = /screen reader|chromevox|read aloud|text.to.speech|dyslexi|
 
 // Whether it runs on every site you open: its scripts then load in every tab, adding memory to each. Chrome tells
 // an extension nothing about another's memory, so this is the best sign of one that costs the most.
-export function everySite(ext) {
+export function runsOnEverySite(ext) {
   return (ext.hostPermissions || []).some((p) => p === '<all_urls>' || /^(\*|https?):\/\/\*\//.test(p));
 }
 
@@ -44,7 +44,7 @@ export function kindOf(ext) {
   return 'other';
 }
 
-export function restable(ext, selfId) {
+export function isOtherExtension(ext, selfId) {
   return ext.type === 'extension' && ext.id !== selfId;
 }
 
@@ -73,8 +73,8 @@ export function columns(exts, safeList, selfId, open = new Set()) {
   const on = [];
   const rest = [];
   for (const e of exts) {
-    if (!restable(e, selfId)) continue;
-    const row = { id: e.id, name: e.name, kind: kindOf(e), enabled: e.enabled, open: open.has(e.id), everySite: everySite(e) };
+    if (!isOtherExtension(e, selfId)) continue;
+    const row = { id: e.id, name: e.name, kind: kindOf(e), enabled: e.enabled, open: open.has(e.id), everySite: runsOnEverySite(e) };
     (isAlwaysOn(e, safeList) ? on : rest).push(row);
   }
   const byName = (a, b) => a.name.localeCompare(b.name);
@@ -93,7 +93,7 @@ export function move(safeList, id, toAlwaysOn) {
 // Which extensions to turn off now: on, not kept on, ones Chrome lets the person turn off, and none with
 // its own tabs open (withOpenTabs).
 export function restPlan(exts, safeList, selfId, open = new Set()) {
-  return exts.filter((e) => restable(e, selfId) && e.enabled && !isAlwaysOn(e, safeList) && !open.has(e.id)).map((e) => e.id);
+  return exts.filter((e) => isOtherExtension(e, selfId) && e.enabled && !isAlwaysOn(e, safeList) && !open.has(e.id)).map((e) => e.id);
 }
 
 // Rested extensions come back when no reason to rest is left. reasons: { session, memory }.

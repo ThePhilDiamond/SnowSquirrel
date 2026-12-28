@@ -150,25 +150,25 @@ test('Settings offers each style the icon draws, in the same order, the blue til
 });
 
 test('the popup reads the stored style: the blue tile as stored, anything else as the badge', () => {
-  const read = (iconStyle) => {
+  const shownStyle = (iconStyle) => {
     const s = { ...structuredClone(LOCAL_DEFAULTS), ...structuredClone(SESSION_DEFAULTS), ...(iconStyle === undefined ? {} : { iconStyle }) };
     return buildView({ tabs: [], s, now: NOW, focusedWindowId: 1, isMac: true, memInfo: null, version: '1.0.0' }).settings.iconStyle;
   };
-  assert.equal(read('tile'), 'tile');
-  assert.equal(read('melting'), 'melting');
-  assert.equal(read(undefined), 'badge');
-  assert.equal(read('sparkly'), 'badge');
+  assert.equal(shownStyle('tile'), 'tile');
+  assert.equal(shownStyle('melting'), 'melting');
+  assert.equal(shownStyle(undefined), 'badge');
+  assert.equal(shownStyle('sparkly'), 'badge');
 });
 
 // On a light toolbar: each badge (badge style) keeps its color and gets an edge inside it in a dark shade of that color,
 // the drops are a deeper blue, and the flame (melting style) a dark red edge; a dark toolbar is as before. The colors
 // reach 3:1 on Chrome's light toolbars and are each their badge's own hue, darker.
 const LIGHT_TOOLBARS = ['#FFFFFF', '#F1F3F4'];
-function lum(hex) {
+function luminance(hex) {
   const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 }
-const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 function hue(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
@@ -186,10 +186,10 @@ test('on a light toolbar the colors reach 3:1, and each edge is a darker shade o
   for (const level of ['good', 'warning', 'issue']) {
     const d = Math.abs(hue(EDGE_ON_LIGHT[level]) - hue(BADGE[level]));
     assert.ok(Math.min(d, 360 - d) <= 15, `${level}: the edge's hue is the badge's`);
-    assert.ok(lum(EDGE_ON_LIGHT[level]) < lum(BADGE[level]), `${level}: the edge is darker than the badge`);
+    assert.ok(luminance(EDGE_ON_LIGHT[level]) < luminance(BADGE[level]), `${level}: the edge is darker than the badge`);
     const d16 = Math.abs(hue(EDGE_ON_LIGHT_16[level]) - hue(BADGE[level]));
     assert.ok(Math.min(d16, 360 - d16) <= 15, `${level}: the 16-pixel edge's hue is the badge's`);
-    assert.ok(lum(EDGE_ON_LIGHT_16[level]) < lum(EDGE_ON_LIGHT[level]), `${level}: the 16-pixel edge is deeper than at 32`);
+    assert.ok(luminance(EDGE_ON_LIGHT_16[level]) < luminance(EDGE_ON_LIGHT[level]), `${level}: the 16-pixel edge is deeper than at 32`);
   }
 });
 
@@ -278,9 +278,9 @@ test('the edges, the 16-pixel edges, and the gap match Snow Squirrel\'s menu bar
   };
   assert.deepEqual(cases('edgeOnLight'), EDGE_ON_LIGHT);
   assert.deepEqual(cases('edgeOnLightAt1x'), EDGE_ON_LIGHT_16);
-  const one = (name) => '#' + find(new RegExp(`static let ${name}: UInt32 = 0x([0-9A-Fa-f]{6})`), name).toUpperCase();
-  assert.equal(one('flameEdgeOnLight'), FLAME_EDGE_ON_LIGHT);
-  assert.equal(one('flameEdgeOnLightAt1x'), FLAME_EDGE_ON_LIGHT_16);
-  assert.equal(one('iceOnLight'), ICE_ON_LIGHT);
+  const hexConstant = (name) => '#' + find(new RegExp(`static let ${name}: UInt32 = 0x([0-9A-Fa-f]{6})`), name).toUpperCase();
+  assert.equal(hexConstant('flameEdgeOnLight'), FLAME_EDGE_ON_LIGHT);
+  assert.equal(hexConstant('flameEdgeOnLightAt1x'), FLAME_EDGE_ON_LIGHT_16);
+  assert.equal(hexConstant('iceOnLight'), ICE_ON_LIGHT);
   assert.equal(Number(find(/static let dropGap: CGFloat = ([0-9.]+)/, 'dropGap')), DROP_GAP);
 });

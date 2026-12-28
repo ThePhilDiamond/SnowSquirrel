@@ -31,7 +31,7 @@ export class LinkClient {
     // Each listener checks it still belongs to the current port: a late message or disconnect from an old one
     // must not touch a link made since.
     port.onMessage.addListener((msg) => { if (this.port === port) this.receive(msg); });
-    port.onDisconnect.addListener(() => { if (this.port === port) this.dropped(); });
+    port.onDisconnect.addListener(() => { if (this.port === port) this.handleDrop(); });
   }
 
   stop() {
@@ -47,7 +47,7 @@ export class LinkClient {
     this.deps.onStatus(status, app);
   }
 
-  dropped() {
+  handleDrop() {
     // Chrome sets lastError when it couldn't start the host at all; reading it also keeps Chrome from logging it.
     const err = this.deps.lastError?.() || '';
     this.port = null;
@@ -62,7 +62,7 @@ export class LinkClient {
       return true;
     } catch {
       // The port closed between our check and the send: treat it as a drop, so the extension carries on alone.
-      this.dropped();
+      this.handleDrop();
       return false;
     }
   }
