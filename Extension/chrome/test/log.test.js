@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { explainCheck, checkSentence, host, clock, logText, ago } from '../src/logic/explain.js';
 import { TEST_BUILD } from '../src/build.js';
-import { tab, ctx, used, NOW, MIN } from './helpers.js';
+import { tab, makeContext, useRecord, NOW, MIN } from './helpers.js';
 
 test('the repository and the store build are not the test build', () => {
   assert.equal(TEST_BUILD, false);
@@ -23,8 +23,8 @@ test('each tab falls into one group, in the order the rules check them', () => {
   const chromeKeeps = tab({ autoDiscardable: false });
   const a = tab(); const b = tab(); const c = tab(); const d = tab(); const e = tab();
   const settings = tab({ url: 'chrome://settings' });
-  const use = { [a.id]: used(1, 9), [b.id]: used(2, 8), [c.id]: used(3, 7), [d.id]: used(40, 1), [e.id]: { last: NOW - 10 * 1000, left: NOW - 10 * 1000, switches: [] } };
-  const c1 = ctx({ use, frontTabId: front.id });
+  const use = { [a.id]: useRecord(1, 9), [b.id]: useRecord(2, 8), [c.id]: useRecord(3, 7), [d.id]: useRecord(40, 1), [e.id]: { last: NOW - 10 * 1000, left: NOW - 10 * 1000, switches: [] } };
+  const c1 = makeContext({ use, frontTabId: front.id });
   const n = explainCheck([front, asleep, pinned, chromeKeeps, a, b, c, d, e, settings], c1);
   assert.equal(n.pages, 9);
   assert.deepEqual([n.front, n.asleep, n.held.pinned, n.chromeKeeps], [1, 1, 1, 1]);
@@ -35,9 +35,9 @@ test('each tab falls into one group, in the order the rules check them', () => {
 
 test('Auto leaves everything alone while memory is fine', () => {
   const t1 = tab(); const t2 = tab();
-  const n = explainCheck([t1, t2], ctx({ level: 'auto', autoMode: 'off', autoAllowed: true }));
+  const n = explainCheck([t1, t2], makeContext({ level: 'auto', autoMode: 'off', autoAllowed: true }));
   assert.equal(n.autoQuiet, 2);
-  assert.equal(checkSentence(n, ctx({ level: 'auto' })), 'Auto, 2 pages: 2 left alone while memory is fine.');
+  assert.equal(checkSentence(n, makeContext({ level: 'auto' })), 'Auto, 2 pages: 2 left alone while memory is fine.');
 });
 
 test('a saved log reads one line per entry, oldest first, times as 2:15:07pm', () => {

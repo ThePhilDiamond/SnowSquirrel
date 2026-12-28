@@ -39,7 +39,7 @@ async function probe() {
 const opts = { skip: CHROME ? false : 'no Chrome found (set CHROME)' };
 let rows;
 const get = async () => (rows ||= await probe());
-const where = (r) => `${r.label}, ${r.count} windows, ${r.height}px, ${r.sug} suggestions`;
+const rowLabel = (r) => `${r.label}, ${r.count} windows, ${r.height}px, ${r.sug} suggestions`;
 
 test('the probe measured every case, and the scroll bar takes room here (so the width checks mean something)', opts, async () => {
   const r = await get();
@@ -57,18 +57,18 @@ test('the list is the same width, closed or open, scrolling or not, and its marg
     assert.ok(Math.max(...w) - Math.min(...w) < 0.5, `width changed at ${height}px: ${[...new Set(w)]}`);
   }
   for (const x of r) {
-    assert.ok(Math.abs(x.left - 16) < 0.5, `left margin ${x.left} (${where(x)})`);
-    assert.ok(Math.abs(x.rightMargin - 16) < 0.5, `right margin ${x.rightMargin} (${where(x)})`);
+    assert.ok(Math.abs(x.left - 16) < 0.5, `left margin ${x.left} (${rowLabel(x)})`);
+    assert.ok(Math.abs(x.rightMargin - 16) < 0.5, `right margin ${x.rightMargin} (${rowLabel(x)})`);
     // the middle's own width less its inside is the bar's room on each side (both edges reserve it, scrolling or not)
-    assert.equal(2 * parseFloat(x.cssSbw), x.sbw, `the measured bar width is not the real one (${where(x)})`);
+    assert.equal(2 * parseFloat(x.cssSbw), x.sbw, `the measured bar width is not the real one (${rowLabel(x)})`);
   }
 });
 
 test('the choice opens directly under the Merge row, in the tools list, with Session pushed below it', opts, async () => {
   for (const x of (await get()).filter((y) => y.open)) {
-    assert.ok(x.inList && x.afterRow && x.beforeSession, `not between Merge and Session (${where(x)})`);
-    assert.ok(Math.abs(x.gapAboveCard) < 1.5, `gap above ${x.gapAboveCard} (${where(x)})`);
-    assert.ok(Math.abs(x.gapBelowCard) < 1.5, `gap below ${x.gapBelowCard} (${where(x)})`);
+    assert.ok(x.inList && x.afterRow && x.beforeSession, `not between Merge and Session (${rowLabel(x)})`);
+    assert.ok(Math.abs(x.gapAboveCard) < 1.5, `gap above ${x.gapAboveCard} (${rowLabel(x)})`);
+    assert.ok(Math.abs(x.gapBelowCard) < 1.5, `gap below ${x.gapBelowCard} (${rowLabel(x)})`);
   }
 });
 
@@ -76,14 +76,14 @@ test('the choice is in view when it opens, without scrolling', opts, async () =>
   const opened = (await get()).filter((y) => y.open);
   assert.ok(opened.some((x) => x.panelFits) && opened.some((x) => !x.panelFits), 'both the fitting and the long case are covered');
   for (const x of opened) {
-    assert.ok(x.rowTopInView, `Merge row cut off at the top (${where(x)})`);
+    assert.ok(x.rowTopInView, `Merge row cut off at the top (${rowLabel(x)})`);
     if (x.panelFits) {
-      assert.ok(x.cardTopInView && x.cardBottomInView, `the choice is not all in view (${where(x)})`);
-      assert.ok(x.cancelInView, `Cancel is not in view (${where(x)})`);
+      assert.ok(x.cardTopInView && x.cardBottomInView, `the choice is not all in view (${rowLabel(x)})`);
+      assert.ok(x.cancelInView, `Cancel is not in view (${rowLabel(x)})`);
     } else {
-      assert.ok(Math.abs(x.rowTopOffset) < 1.5, `Merge row not at the top, ${x.rowTopOffset} (${where(x)})`);
+      assert.ok(Math.abs(x.rowTopOffset) < 1.5, `Merge row not at the top, ${x.rowTopOffset} (${rowLabel(x)})`);
     }
-    if (x.count) assert.ok(x.firstInView, `the first window is not in view (${where(x)})`);
+    if (x.count) assert.ok(x.firstInView, `the first window is not in view (${rowLabel(x)})`);
   }
 });
 
@@ -91,11 +91,11 @@ test('with suggestions, their row is above the tools, the same width and margins
   const r = await get();
   for (const x of r) {
     if (x.sug > 0) {
-      assert.ok(x.sugRow && x.sugAbove, `the suggestions row is not above the tools (${where(x)})`);
-      assert.ok(Math.abs(x.sugLeft - 16) < 0.5 && Math.abs(x.sugRight - 16) < 0.5, `its margins ${x.sugLeft}, ${x.sugRight} (${where(x)})`);
-      assert.ok(Math.abs(x.sugWidth - x.listWidth) < 0.5, `it is not as wide as the tools (${where(x)})`);
+      assert.ok(x.sugRow && x.sugAbove, `the suggestions row is not above the tools (${rowLabel(x)})`);
+      assert.ok(Math.abs(x.sugLeft - 16) < 0.5 && Math.abs(x.sugRight - 16) < 0.5, `its margins ${x.sugLeft}, ${x.sugRight} (${rowLabel(x)})`);
+      assert.ok(Math.abs(x.sugWidth - x.listWidth) < 0.5, `it is not as wide as the tools (${rowLabel(x)})`);
     } else {
-      assert.equal(x.sugRow, false, `a row with no suggestions (${where(x)})`);
+      assert.equal(x.sugRow, false, `a row with no suggestions (${rowLabel(x)})`);
     }
   }
 });

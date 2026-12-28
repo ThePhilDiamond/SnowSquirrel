@@ -475,7 +475,7 @@ func drawMelting(_ s: CGFloat) {
     NSGraphicsContext.saveGraphicsState()
     let m = NSAffineTransform(); m.translateX(by: box.midX - 10 * k, yBy: box.midY - 9 * k); m.scale(by: k); m.concat()
     let tips = droopingFlake(center: NSPoint(x: 10, y: 10.3), r: 7.2, width: 1.5, color: .white)
-    // the drops and puddle at the Melting Snowflake's middle-state sizes (MenuIcon.melting(.warning)), in the quiet
+    // the drops and puddle at the Melting Snowflake's middle-state sizes (MenuIcon.drawMelting(.warning)), in the quiet
     // puddle's pale white
     NSColor.white.withAlphaComponent(0.35).setFill()
     for (i, tip) in tips.enumerated() { drawDrop(at: NSPoint(x: tip.x, y: tip.y - 2.4 - CGFloat(i % 2) * 0.8), size: 1.1) }

@@ -97,7 +97,7 @@ export function pagesIn(node) {
 
 // The parent folder's children, split: folders Snow Squirrel saved (by the IDs it remembers), newest first, and anything
 // else, which Tidy moves out and nothing ever deletes. `records` is [{ id, savedAt }].
-export function splitParent(children, records, now) {
+export function splitFolderChildren(children, records, now) {
   const byId = new Map(records.map((r) => [r.id, r]));
   const saved = [];
   const others = [];

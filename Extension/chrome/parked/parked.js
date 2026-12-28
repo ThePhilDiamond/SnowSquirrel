@@ -2,7 +2,7 @@
 // opening a page (src/worker.js, runMigration). Opening the address only downloads the file again, so the tab can't
 // leave the suspender's page by itself; this page takes it over, with the title and address in its link
 // (#title=…&url=…), so the suspender can be removed without closing the tab and losing the address.
-import { h } from '../popup/render.js';
+import { makeElement } from '../popup/render.js';
 import * as W from '../src/logic/words.js';
 import { followLook } from '../src/look-page.js';
 
@@ -19,13 +19,13 @@ async function closeTab() {
 }
 
 document.getElementById('page').append(
-  h('img', { class: 'logo', src: '../icons/icon128.png', alt: '' }),
-  h('h1', { id: 'title', text: title }),
-  h('p', { class: 'lede', text: W.PARKED_WHY }),
-  h('section', { class: 'card' },
-    h('p', { class: 'note', text: W.PARKED_ADDRESS }),
-    h('p', { class: 'address' }, h('a', { href: url, text: url })),
-    h('div', { class: 'row' },
-      h('a', { class: 'btn primary', href: url, text: W.PARKED_DOWNLOAD }),
-      h('button', { class: 'btn', onclick: closeTab }, W.PARKED_CLOSE))),
+  makeElement('img', { class: 'logo', src: '../icons/icon128.png', alt: '' }),
+  makeElement('h1', { id: 'title', text: title }),
+  makeElement('p', { class: 'lede', text: W.PARKED_WHY }),
+  makeElement('section', { class: 'card' },
+    makeElement('p', { class: 'note', text: W.PARKED_ADDRESS }),
+    makeElement('p', { class: 'address' }, makeElement('a', { href: url, text: url })),
+    makeElement('div', { class: 'row' },
+      makeElement('a', { class: 'btn primary', href: url, text: W.PARKED_DOWNLOAD }),
+      makeElement('button', { class: 'btn', onclick: closeTab }, W.PARKED_CLOSE))),
 );

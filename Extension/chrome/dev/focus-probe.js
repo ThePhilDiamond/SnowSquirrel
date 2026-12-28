@@ -5,7 +5,7 @@
 const P = window.__preview;
 const { root, ui } = P;
 const out = [];
-const num = (v) => parseFloat(v) || 0;
+const toNumber = (v) => parseFloat(v) || 0;
 
 // the part of a ring's outer edge that lies outside a box (a clipping ancestor's padding box), in px, per side
 function overhang(ring, box) {
@@ -20,7 +20,7 @@ function insideRounded(x, y, b, r) {
 function measure(label, theme, el) {
   el.focus();
   const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-  const width = num(cs.outlineWidth), offset = num(cs.outlineOffset);
+  const width = toNumber(cs.outlineWidth), offset = toNumber(cs.outlineOffset);
   const grow = offset + width;              // how far the ring's outer edge is from the row's edge (negative: inside)
   const ring = { top: r.top - grow, left: r.left - grow, right: r.right + grow, bottom: r.bottom + grow };
   const clips = [];
@@ -28,21 +28,21 @@ function measure(label, theme, el) {
     const ac = getComputedStyle(a);
     if (ac.overflowX === 'visible' && ac.overflowY === 'visible') continue;
     const ar = a.getBoundingClientRect();
-    const bt = num(ac.borderTopWidth), bl = num(ac.borderLeftWidth), br = num(ac.borderRightWidth), bb = num(ac.borderBottomWidth);
+    const bt = toNumber(ac.borderTopWidth), bl = toNumber(ac.borderLeftWidth), br = toNumber(ac.borderRightWidth), bb = toNumber(ac.borderBottomWidth);
     const box = { top: ar.top + bt, left: ar.left + bl, right: ar.right - br, bottom: ar.bottom - bb };
     if (a.matches('main') && a.scrollTop + a.clientHeight < a.scrollHeight - 2) box.bottom -= 28;   // the middle fades over its bottom 28px while more is below (render.js, popup.css): not a place for a ring
-    const radius = Math.max(0, num(ac.borderTopLeftRadius) - bl);   // the inside curve of the clip
+    const radius = Math.max(0, toNumber(ac.borderTopLeftRadius) - bl);   // the inside curve of the clip
     // the four points of the ring's own rounded corners (the row's radius), 45 degrees round each curve
-    const rr = { tl: num(cs.borderTopLeftRadius), tr: num(cs.borderTopRightRadius), br: num(cs.borderBottomRightRadius), bl: num(cs.borderBottomLeftRadius) };
+    const rr = { tl: toNumber(cs.borderTopLeftRadius), tr: toNumber(cs.borderTopRightRadius), br: toNumber(cs.borderBottomRightRadius), bl: toNumber(cs.borderBottomLeftRadius) };
     const k = 1 - Math.SQRT1_2;
     const pts = [[ring.left + rr.tl * k, ring.top + rr.tl * k], [ring.right - rr.tr * k, ring.top + rr.tr * k], [ring.right - rr.br * k, ring.bottom - rr.br * k], [ring.left + rr.bl * k, ring.bottom - rr.bl * k]];
     clips.push({ clip: a.className || a.tagName, overhang: overhang(ring, box), radius,
       cornersOutside: radius ? pts.filter(([x, y]) => !insideRounded(x, y, box, radius)).length : 0 });
   }
   // the ring's colour against what is behind the row: the row's own fill if it has one, else the card's
-  const fill = (e) => { for (let n = e; n && n !== document.documentElement; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
+  const backgroundBehind = (e) => { for (let n = e; n && n !== document.documentElement; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
   out.push({ label, theme, key: el.dataset.key, focusVisible: el.matches(':focus-visible'), style: cs.outlineStyle, width, offset, color: cs.outlineColor,
-    behind: fill(el), radii: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius], clips });
+    behind: backgroundBehind(el), radii: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius], clips });
 }
 
 for (const theme of ['light', 'dark']) {

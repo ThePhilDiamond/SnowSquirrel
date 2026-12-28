@@ -54,7 +54,7 @@ final class HardwareWatch {
                     b.condition = old.condition; b.maxCapacity = old.maxCapacity; fresh.battery = b
                 }
                 if profile { watch.lastProfile = now }
-                watch.report = fresh.followingLive(Watcher.shared.mac) ?? fresh
+                watch.report = fresh.withLiveBattery(Watcher.shared.mac) ?? fresh
                 Watcher.shared.partHeat = RunningStrip.partHeat()          // heat counts whether or not its card shows
                 watch.cards = watch.snapshot ? [] : watch.report?.cards(now: now) ?? []
                 watch.lastRead = now
@@ -68,7 +68,7 @@ final class HardwareWatch {
     /// takes the live reading and the cards are made again, so a battery that heats up shows its card, and the panel and
     /// the menu bar icon turn, within one sample, and a cooled one loses its red card as soon.
     func followLive(_ mac: MacState) {
-        guard !snapshot, let r = report?.followingLive(mac) else { return }
+        guard !snapshot, let r = report?.withLiveBattery(mac) else { return }
         report = r
         cards = r.cards(now: Date())
         alertNew()

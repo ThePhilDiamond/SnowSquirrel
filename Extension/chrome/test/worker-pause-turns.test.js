@@ -9,7 +9,7 @@ import { install, loadWorker } from './fake-chrome.mjs';
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const C = 'cccccccccccccccccccccccccccccccc';
-const ext = (id) => ({ id, name: id.slice(0, 4), type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
+const fakeExtension = (id) => ({ id, name: id.slice(0, 4), type: 'extension', enabled: true, mayDisable: true, installType: 'normal', permissions: [] });
 
 test('a late turn-off lands before the wake; refused turn-ons are tried again; a failed listing still tries every one', { timeout: 20000 }, async () => {
   const W = install({ inPlace: true });
@@ -22,7 +22,7 @@ test('a late turn-off lands before the wake; refused turn-ons are tried again; a
   let refuseB = false;
   let listFails = false;
   chrome.permissions.contains = async () => true;
-  chrome.management.getAll = async () => { if (listFails) throw new Error('no list'); return installed.map(ext); };
+  chrome.management.getAll = async () => { if (listFails) throw new Error('no list'); return installed.map(fakeExtension); };
   chrome.management.setEnabled = async (id, v) => {
     calls.push([id, v]);
     if (id === A && !v && lateA) await new Promise((r) => setTimeout(r, 15000));
@@ -71,7 +71,7 @@ test('a late turn-off lands before the wake; refused turn-ons are tried again; a
   assert.deepEqual([on[A], on[B], (await ch.store.load()).rest.ids], [true, true, []]);
 
   // B moved to Always on while paused, and Chrome refuses to turn it on: it goes back on the list, to be tried again
-  chrome.management.get = async (id) => ({ ...ext(id), enabled: on[id] });
+  chrome.management.get = async (id) => ({ ...fakeExtension(id), enabled: on[id] });
   await ch.act({ action: 'startSession', tabIds: [] });
   refuseB = true;
   await ch.act({ action: 'safeMove', id: B, toAlwaysOn: true });

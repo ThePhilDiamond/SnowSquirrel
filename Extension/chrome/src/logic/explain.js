@@ -78,8 +78,8 @@ export function checkSentence(n, ctx) {
 export function clock(ms) {
   const d = new Date(ms);
   const h = d.getHours();
-  const two = (v) => String(v).padStart(2, '0');
-  return `${h % 12 || 12}:${two(d.getMinutes())}:${two(d.getSeconds())}${h < 12 ? 'am' : 'pm'}`;
+  const twoDigits = (v) => String(v).padStart(2, '0');
+  return `${h % 12 || 12}:${twoDigits(d.getMinutes())}:${twoDigits(d.getSeconds())}${h < 12 ? 'am' : 'pm'}`;
 }
 
 export function day(ms) {

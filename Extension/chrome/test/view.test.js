@@ -131,14 +131,14 @@ test('duplicates card words', () => {
 
 // ---- option cues: one recommendation on home, and Close duplicates done, then next ----
 const REC = 'Snow Squirrel for Chrome recommends this';
-function dupTabs({ asleep = false } = {}) {
+function duplicateTabs({ asleep = false } = {}) {
   const a = tab({ url: 'https://x.example/a', title: 'Inbox' });
   const b = tab({ url: 'https://x.example/a', title: 'Inbox', discarded: asleep });
   return [a, b];
 }
 
 test('one recommendation: Close duplicates over Allow and choose, the only option that helps now', () => {
-  const v = view(dupTabs(), state());
+  const v = view(duplicateTabs(), state());
   assert.equal(v.extRec, true);
   assert.equal(v.dupsFrees, true);
   assert.deepEqual(v.recommended, { id: 'dups', why: `${REC} because it is the only option that helps.` });
@@ -146,7 +146,7 @@ test('one recommendation: Close duplicates over Allow and choose, the only optio
 
 test('one recommendation: a sleeping copy frees nothing, so Allow and choose is recommended and Close duplicates has no Helps tag', () => {
   for (const asleep of [{ discarded: true }, { status: 'unloaded' }]) {
-    const [a] = dupTabs();
+    const [a] = duplicateTabs();
     const b = tab({ url: 'https://x.example/a', title: 'Inbox', ...asleep });
     const v = view([a, b], state());
     assert.equal(v.dupsFrees, false);
@@ -158,13 +158,13 @@ test('one recommendation: a sleeping copy frees nothing, so Allow and choose is 
 
 test('one recommendation: a card alone is recommended without a reason, and Start a session only with no card', () => {
   assert.deepEqual(view([tab({ active: true })], state()).recommended, { id: 'extrec', why: `${REC}.` });
-  assert.deepEqual(view(dupTabs(), state({ extRecDismissed: true })).recommended, { id: 'dups', why: `${REC}.` });
+  assert.deepEqual(view(duplicateTabs(), state({ extRecDismissed: true })).recommended, { id: 'dups', why: `${REC}.` });
   assert.deepEqual(view([tab({ active: true })], state({ extRecDismissed: true })).recommended, { id: 'start', why: null });
 });
 
 test('done, then next: the result holds the recommendation for its few seconds, then the next card is recommended', () => {
   // Close duplicates pressed: the copy is gone, and what closed was saved with when
-  const [kept] = dupTabs();
+  const [kept] = duplicateTabs();
   const s = state({ closedDups: { at: NOW - 1000, groups: [{ title: 'Inbox', n: 1 }] } });
   const during = view([kept], s);
   assert.deepEqual(during.closedDups, { failed: false, groups: [{ title: 'Inbox', n: 1 }], n: 1, until: NOW - 1000 + RESULT_MS });
@@ -178,27 +178,27 @@ test('done, then next: the result holds the recommendation for its few seconds, 
 
 test('done, then next: a failure stays on the duplicates card, however long, and Close duplicates stays recommended to try again', () => {
   const s = state({ closedDups: { at: NOW - 60 * MIN, failed: true } });
-  const v = view(dupTabs(), s);
+  const v = view(duplicateTabs(), s);
   assert.equal(v.closedDups.failed, true);
   assert.equal(v.closedDups.until, null);
   assert.ok(v.duplicates, 'the duplicates card, with its button, is still there');
   assert.deepEqual(v.recommended, { id: 'dups', why: `${REC} because it is the only option that helps.` });
   // the copies closed by hand: no card, so no line saying they're still open, and the next card is recommended
-  const [kept] = dupTabs();
+  const [kept] = duplicateTabs();
   const byHand = view([kept], s);
   assert.equal(byHand.duplicates, null);
   assert.equal(byHand.recommended.id, 'extrec');
 });
 
 test('done, then next: a result saved at a time ahead of the clock is not shown', () => {
-  const [kept] = dupTabs();
+  const [kept] = duplicateTabs();
   assert.equal(view([kept], state({ closedDups: { at: NOW + 60 * MIN, groups: [{ title: 'Inbox', n: 1 }] } })).closedDups, null);
   // nor brought back if the clock moves back after it went
   assert.equal(view([kept], state({ closedDups: { at: NOW + 1000, groups: [{ title: 'Inbox', n: 1 }] } })).closedDups, null);
 });
 
 test('done, then next: a result saved by an earlier version (a list with no time) is not shown', () => {
-  const v = view(dupTabs(), state({ closedDups: [{ title: 'Inbox', n: 1 }] }));
+  const v = view(duplicateTabs(), state({ closedDups: [{ title: 'Inbox', n: 1 }] }));
   assert.equal(v.closedDups, null);
   assert.equal(v.recommended.id, 'dups');
 });

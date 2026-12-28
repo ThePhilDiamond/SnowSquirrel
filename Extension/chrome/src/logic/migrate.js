@@ -10,7 +10,7 @@ const KEYS = ['uri', 'url', 'u', 'link', 'href', 'target', 'page', 'original'];
 // Web pages, and local files, which The Marvellous Suspender also suspends.
 const WEB = /^(https?|file):\/\//i;
 
-function decoded(v) {
+function decodeValue(v) {
   let out = v;
   for (let i = 0; i < 3 && !WEB.test(out); i++) {
     try { out = decodeURIComponent(out); } catch { return null; }
@@ -27,7 +27,7 @@ function addressIn(rest) {
     const at = new RegExp(`[?#&]${key}=`, 'i').exec(rest);
     if (!at) continue;
     const value = rest.slice(at.index + at[0].length);
-    const url = key === 'uri' && WEB.test(value) ? value : decoded(value.split(/[&#]/)[0]);
+    const url = key === 'uri' && WEB.test(value) ? value : decodeValue(value.split(/[&#]/)[0]);
     if (url) return url;
   }
   return null;

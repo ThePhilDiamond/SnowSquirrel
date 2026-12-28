@@ -45,7 +45,7 @@ export function usedAgo(ms) {
   return `Used ${plural(Math.floor(h / 24), 'day')} ago`;
 }
 
-export function gb(bytes) {
+export function formatGigabytes(bytes) {
   const v = bytes / 1024 ** 3;
   return `${v >= 10 ? Math.round(v) : v.toFixed(1)} GB`;
 }
@@ -76,7 +76,7 @@ export function asleepLine(n) {
 }
 
 export function freeLine(availableBytes, capacityBytes) {
-  return `About ${gb(availableBytes)} of ${gb(capacityBytes)} free, by Chrome's count.`;
+  return `About ${formatGigabytes(availableBytes)} of ${formatGigabytes(capacityBytes)} free, by Chrome's count.`;
 }
 
 export const NOTICE_NOT_LINKED = 'With Snow Squirrel, a free Mac app, tabs sleep only when memory slows your Mac, so they reload less.';
@@ -139,7 +139,7 @@ export const PAUSE_NOT_NEEDED = 'Your Mac\'s memory is not full now, so every ex
 export const PAUSE_ALLOW = 'Allow';
 export const OPEN_SETTINGS = 'Open Settings';
 // The pill under the band's title that goes back home from a tool, saying what waits there, as Snow Squirrel's does.
-export function backTo({ suggestions = 0, session = false } = {}) {
+export function backLabel({ suggestions = 0, session = false } = {}) {
   if (suggestions > 0) return plural(suggestions, 'suggestion');
   return session ? 'Your session' : 'Tools';
 }
@@ -198,8 +198,8 @@ export function duplicatesCard(groups) {
     items: groups.map((g) => ({ title: g.title || 'Untitled tab', showId: g.closeIds[0], extra: g.closeIds.length })),
   };
 }
-export function dupExtra(n) { return n === 1 ? '1 extra copy' : `${n} extra copies`; }
-export function closedDupsTitle(n) { return `Closed ${plural(n, 'duplicate tab')}`; }
+export function extraCopies(n) { return n === 1 ? '1 extra copy' : `${n} extra copies`; }
+export function closedDuplicatesTitle(n) { return `Closed ${plural(n, 'duplicate tab')}`; }
 export const CLOSED_DUPS_NOTE = "Each page's copy you used last is still open. Chrome's History menu can reopen the ones closed.";
 // Chrome closed none of them: said on the duplicates card, which keeps its button, until the next close
 export const DUPS_FAILED_LINE = 'Chrome did not close these the last time you asked.';
@@ -312,8 +312,8 @@ export const TOOL = {
 };
 export const TOOL_SESSION_ON = 'A session is on. Its tabs are below.';
 export const UNDO = 'Undo';
-export function sleptTab(title) { return `${quoted(title)} is asleep. It reloads when you click it.`; }
-export function sleptOthers(n) { return `${plural(n, 'tab')} in this window ${n === 1 ? 'is' : 'are'} asleep.`; }
+export function sleptTabLine(title) { return `${quoted(title)} is asleep. It reloads when you click it.`; }
+export function sleptOthersLine(n) { return `${plural(n, 'tab')} in this window ${n === 1 ? 'is' : 'are'} asleep.`; }
 // Why Sleep others put nothing to sleep, by what kept each tab awake, so the line never just says nothing happened.
 // c: { asleep, kept, chrome }: already asleep; kept awake by a reason (a call, sound, typing, pinned, kept by you);
 // Chrome's own pages and others Chrome does not unload.
@@ -331,10 +331,10 @@ export const MERGE_HERE = 'Merge here';
 export const MERGE_CANCEL = 'Cancel';
 export const MERGE_NONE = 'No other window is open, so there is nothing to merge.';
 export function mergeRow(n) { return plural(n, 'tab'); }
-export function merged(n, title) { return `${plural(n, 'tab')} from the ${quoted(title)} window moved here.`; }
+export function mergedLine(n, title) { return `${plural(n, 'tab')} from the ${quoted(title)} window moved here.`; }
 export const MERGE_GONE = 'That window closed meanwhile, so nothing moved.';
-export function woke(n) { return `${plural(n, 'tab')} ${n === 1 ? 'is' : 'are'} awake again. Effort leaves ${n === 1 ? 'it' : 'them'} awake for 10 minutes.`; }
-export function unmerged(n) { return `${plural(n, 'tab')} moved back to a window of their own.`; }
+export function wokeLine(n) { return `${plural(n, 'tab')} ${n === 1 ? 'is' : 'are'} awake again. Effort leaves ${n === 1 ? 'it' : 'them'} awake for 10 minutes.`; }
+export function unmergedLine(n) { return `${plural(n, 'tab')} moved back to a window of their own.`; }
 export const UNDO_GONE = 'Those tabs closed meanwhile, so there was nothing to undo.';
 export const UNDO_EXPIRED = 'That can no longer be undone.';
 export const TOOL_BUSY = 'Still working on the last one.';
@@ -343,7 +343,7 @@ export const TOOL_BUSY = 'Still working on the last one.';
 export const SUGGESTIONS = 'Suggestions';
 export const SUGGESTIONS_NONE = 'Nothing to suggest right now.';
 export function suggestions(n) { return plural(n, 'suggestion'); }
-export function recommendedIs(label) { return `Recommended: ${label}`; }
+export function recommendedLabel(label) { return `Recommended: ${label}`; }
 
 // ---- Settings: working with Snow Squirrel ----
 export const COOL_HEAD_TITLE = 'Snow Squirrel';
@@ -368,7 +368,7 @@ export function defaultGroupName(date) { return `Session at ${clock(date)}, ${da
 export function keepQuestion(title, n) {
   return { title: 'Which tab did you keep?', line: `Chrome restarted, and ${quoted(title)} is open in ${n} tabs. Choose the one to keep loaded.` };
 }
-export function whereIs(windowNumber, tabNumber) { return `Window ${windowNumber}, tab ${tabNumber}`; }
+export function tabPosition(windowNumber, tabNumber) { return `Window ${windowNumber}, tab ${tabNumber}`; }
 export const KEEP_THIS = 'Keep this one';
 export const KEEP_NEITHER = 'Neither';
 
@@ -500,7 +500,7 @@ export const SHORTCUT_PAGE = "Keys are set on Chrome's shortcuts page.";
 export const MIGRATE_TITLE = 'Move suspended tabs';
 export const MIGRATE_SETTINGS = 'Tabs from a tab suspender';
 export function migrateRunning(done, total) { return `Moving them now: ${done} of ${total} done.`; }
-export function migrateHead(n, name) { return `${plural(n, 'tab is', 'tabs are')} suspended by ${name || 'another extension'}`; }
+export function migrateHeading(n, name) { return `${plural(n, 'tab is', 'tabs are')} suspended by ${name || 'another extension'}`; }
 export const MIGRATE_HOW = 'Snow Squirrel can take them over. Each opens once and goes straight to sleep, one at a time, so memory never jumps.';
 export const MIGRATE_WARN = 'Move them before you remove the suspender: removing it first closes these tabs.';
 export function migrateGo(n) { return `Move ${plural(n, 'tab')}`; }

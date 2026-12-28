@@ -184,7 +184,7 @@ const state = (w) => w('coolHead.store.load()');
 const tabsNow = (w) => w('chrome.tabs.query({}).then((t) => t.map(({ id, url, title, active, discarded, pinned, audible, autoDiscardable, groupId }) => ({ id, url, title, active, discarded, pinned, audible, autoDiscardable, groupId })))');
 const openTabs = (w, urls) => w(`Promise.all(${JSON.stringify(urls)}.map((url) => chrome.tabs.create({ url, active: false }))).then((t) => t.map((x) => x.id))`);
 const act = (w, m) => w(`coolHead.act(${JSON.stringify(m)})`);
-const loaded = async (w, ids) => {
+const waitForLoad = async (w, ids) => {
   try {
     return await waitFor('tabs to load', async () => {
       const t = await w('chrome.tabs.query({})');
@@ -219,7 +219,7 @@ const A = [
   }],
   ['together: when memory is very tight, Auto sleeps idle tabs one at a time, oldest first, and reports it', async ({ w, scenario, logLines }) => {
     const ids = await openTabs(w, [1, 2, 3, 4].map((n) => `${BASE}/page?n=${n}`));
-    await loaded(w, ids);
+    await waitForLoad(w, ids);
     // Pretend these were last used 10 to 40 minutes ago.
     const now = Date.now();
     await w(`coolHead.store.save({ use: ${JSON.stringify(Object.fromEntries(ids.map((id, i) => [id, { last: now - (40 - i * 10) * 60000, left: now - (40 - i * 10) * 60000, switches: [] }])))} })`);
@@ -239,7 +239,7 @@ const A = [
   }],
   ['together: Snow Squirrel\'s one-click request gets a result in its voice', async ({ w, scenario, logLines }) => {
     const dup = await openTabs(w, [`${BASE}/page?n=dup`, `${BASE}/page?n=dup`]);
-    await loaded(w, dup);
+    await waitForLoad(w, dup);
     scenario({ app: 'running', memory: 'fine', requests: [{ id: 'r1', action: 'closeDuplicates' }] });
     const r = await waitFor('result r1', async () => logLines().find((m) => m.type === 'result' && m.id === 'r1'));
     assert.deepEqual([r.ok, r.count], [true, 1], JSON.stringify({ r, dup, tabs: (await tabsNow(w)).filter((t) => t.url.includes("dup") || dup.includes(t.id)) }));
@@ -265,7 +265,7 @@ const A = [
     await act(w, { action: 'level', level: 'focus' });
     await act(w, { action: 'leaveDelay', ms: 0 });
     const ids = await openTabs(w, [`${BASE}/page?n=f1`, `${BASE}/page?n=f2`, `${BASE}/page?n=pinned`, `${BASE}/page?n=kept`]);
-    await loaded(w, ids);
+    await waitForLoad(w, ids);
     await w(`chrome.tabs.update(${ids[2]}, { pinned: true })`);
     await act(w, { action: 'keep', tabId: ids[3], on: true });
     await w(`chrome.tabs.update(${ids[0]}, { active: true })`);
@@ -283,7 +283,7 @@ const A = [
   ['a session: unticked tabs sleep, a tab switched to joins, ending saves a named group without reloading', async ({ w }) => {
     await act(w, { action: 'level', level: 'balanced' });
     const ids = await openTabs(w, [`${BASE}/page?n=s1`, `${BASE}/page?n=s2`, `${BASE}/page?n=s3`]);
-    await loaded(w, ids);
+    await waitForLoad(w, ids);
     await w(`chrome.tabs.update(${ids[0]}, { active: true })`);
     const said = await act(w, { action: 'startSession', tabIds: [ids[0]] });
     assert.match(said, /^Session started with 1 tab\./);
@@ -323,7 +323,7 @@ const A = [
   ['a quick look: a sleeping tab opened and left within 10 seconds sleeps again at once', async ({ w }) => {
     await act(w, { action: 'level', level: 'light' });
     const ids = await openTabs(w, [`${BASE}/page?n=g1`, `${BASE}/page?n=g2`]);
-    await loaded(w, ids);
+    await waitForLoad(w, ids);
     await act(w, { action: 'sleep', tabId: ids[0] });
     await waitFor('the tab asleep', async () => ((await tabsNow(w)).find((x) => x.id === ids[0])?.discarded ? true : null));
     await w(`chrome.tabs.update(${ids[0]}, { active: true })`);
@@ -334,7 +334,7 @@ const A = [
   }],
   ['Protected: Show brings a listed tab to the front', async ({ w, cdp }) => {
     const [id] = await openTabs(w, [`${BASE}/page?n=show`]);
-    await loaded(w, [id]);
+    await waitForLoad(w, [id]);
     await act(w, { action: 'keep', tabId: id, on: true });
     const { targetId } = await cdp.send('Target.createTarget', { url: `chrome-extension://${ID}/popup/popup.html` });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
@@ -351,72 +351,72 @@ const A = [
     const { targetId } = await cdp.send('Target.createTarget', { url: `chrome-extension://${ID}/popup/popup.html` });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     await cdp.send('Runtime.enable', {}, sessionId);
-    const ev = (x) => evaluate(cdp, sessionId, x);
-    const focused = () => ev("document.activeElement?.dataset?.key || ''");
-    const state = () => ev(`({ dialog: Boolean(document.querySelector('[role=dialog]')), inert: [...document.querySelectorAll('#app > :not(.veil)')].map((e) => e.inert),
+    const evalInPage = (x) => evaluate(cdp, sessionId, x);
+    const focused = () => evalInPage("document.activeElement?.dataset?.key || ''");
+    const state = () => evalInPage(`({ dialog: Boolean(document.querySelector('[role=dialog]')), inert: [...document.querySelectorAll('#app > :not(.veil)')].map((e) => e.inert),
       screen: document.querySelector('#app').dataset.screen })`);
-    const escape = async () => {
+    const pressEscape = async () => {
       for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, sessionId);
     };
-    await waitFor('the popup to draw', async () => ((await ev("document.querySelector('#app')?.innerText || ''")).includes('Effort') ? true : null));
-    await waitFor('the tool', async () => (await ev("Boolean(document.querySelector('[data-key=save-window]'))") ? true : null));
+    await waitFor('the popup to draw', async () => ((await evalInPage("document.querySelector('#app')?.innerText || ''")).includes('Effort') ? true : null));
+    await waitFor('the tool', async () => (await evalInPage("Boolean(document.querySelector('[data-key=save-window]'))") ? true : null));
     assert.equal((await state()).dialog, false, 'the tool opens without the dialog');
-    assert.equal(await ev("Boolean(document.querySelector('[data-key=window-words]'))"), false, 'the words are only in the dialog');
+    assert.equal(await evalInPage("Boolean(document.querySelector('[data-key=window-words]'))"), false, 'the words are only in the dialog');
     // the button opens it: focus in its field, everything under it inert
-    await ev("document.querySelector('[data-key=save-window]').click()");
+    await evalInPage("document.querySelector('[data-key=save-window]').click()");
     let st = await state();
     assert.equal(st.dialog, true);
     assert.deepEqual(st.inert, [true, true, true], 'the band, the tool, and the bottom bar are out of reach');
     assert.equal(await focused(), 'window-words');
-    await ev("(() => { const i = document.querySelector('[data-key=window-words]'); i.value = 'Kept words'; i.dispatchEvent(new Event('input')); })()");
+    await evalInPage("(() => { const i = document.querySelector('[data-key=window-words]'); i.value = 'Kept words'; i.dispatchEvent(new Event('input')); })()");
     // a selection dragged out of the field and let go over the veil leaves the dialog open
-    const box = await ev("(() => { const r = document.querySelector('[data-key=window-words]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
+    const box = await evalInPage("(() => { const r = document.querySelector('[data-key=window-words]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 }, sessionId);
     for (const x of [box.x - 10, 20, 5]) await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: box.y, button: 'left', buttons: 1 }, sessionId);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: box.y, button: 'left', clickCount: 1 }, sessionId);
     assert.equal((await state()).dialog, true, 'a drag let go over the veil keeps the dialog');
-    await ev("document.querySelector('[data-key=window-words]').focus()");
+    await evalInPage("document.querySelector('[data-key=window-words]').focus()");
     // Escape that cancels an input method's composition leaves the dialog open
     await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 }, sessionId);
-    await escape();
+    await pressEscape();
     assert.equal((await state()).dialog, true, 'Escape while composing keeps the dialog');
     await cdp.send('Input.insertText', { text: '' }, sessionId);
-    await ev("(() => { const i = document.querySelector('[data-key=window-words]'); i.value = 'Kept words'; i.dispatchEvent(new Event('input')); })()");
+    await evalInPage("(() => { const i = document.querySelector('[data-key=window-words]'); i.value = 'Kept words'; i.dispatchEvent(new Event('input')); })()");
     // the shortcut pressed while the words are typed: the dialog stays as it is, and nothing is left for the next opening
     await w("chrome.storage.session.set({ popupScreen: 'windows' })");
     await waitFor('the shortcut used up', async () => ((await w("chrome.storage.session.get('popupScreen').then((r) => r.popupScreen ?? null)")) === null ? true : null));
-    assert.equal(await ev("document.querySelector('[data-key=window-words]').value"), 'Kept words');
+    assert.equal(await evalInPage("document.querySelector('[data-key=window-words]').value"), 'Kept words');
     assert.equal(await focused(), 'window-words');
     // Escape closes the dialog, not the popup, and focus goes back to the button
-    await escape();
+    await pressEscape();
     st = await state();
     assert.equal(st.dialog, false, 'Escape closes the dialog');
     assert.equal(st.screen, 'home', 'and leaves Tools open');
     assert.deepEqual(st.inert, [false, false, false]);
     assert.equal(await focused(), 'save-window');
     // opened again, the words typed before are still there; its X goes back to the tool the same way
-    await ev("document.querySelector('[data-key=save-window]').click()");
-    assert.equal(await ev("document.querySelector('[data-key=window-words]').value"), 'Kept words');
-    await ev("document.querySelector('[data-key=close-dialog]').click()");
+    await evalInPage("document.querySelector('[data-key=save-window]').click()");
+    assert.equal(await evalInPage("document.querySelector('[data-key=window-words]').value"), 'Kept words');
+    await evalInPage("document.querySelector('[data-key=close-dialog]').click()");
     assert.equal((await state()).dialog, false, 'the X closes the dialog');
     assert.equal(await focused(), 'save-window');
     // a click on the veil outside the dialog closes it too; a click inside doesn't
-    await ev("document.querySelector('[data-key=save-window]').click()");
-    await ev("document.querySelector('.dialog').click()");
+    await evalInPage("document.querySelector('[data-key=save-window]').click()");
+    await evalInPage("document.querySelector('.dialog').click()");
     assert.equal((await state()).dialog, true, 'a click inside the dialog keeps it');
     for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: 5, y: 5, button: 'left', clickCount: 1 }, sessionId);
     assert.equal((await state()).dialog, false, 'a click outside it closes it');
     // Snow Squirrel's "Turn off extensions" arriving with the dialog open goes to Protected and leaves the dialog behind,
     // so Escape there is Chrome's again, and Tools opens without it
-    await ev("document.querySelector('[data-key=save-window]').click()");
-    await ev("document.querySelector('[data-key=close-dialog]').focus()");
+    await evalInPage("document.querySelector('[data-key=save-window]').click()");
+    await evalInPage("document.querySelector('[data-key=close-dialog]').focus()");
     await w("chrome.storage.session.set({ popupScreen: 'safe' })");
     await waitFor('Protected', async () => ((await state()).screen === 'protected' ? true : null));
-    assert.equal(await ev("(() => { const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()"), false, 'Escape on Protected is left alone');
-    await ev("document.querySelector('[data-key=windows]').click()");
+    assert.equal(await evalInPage("(() => { const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }); document.body.dispatchEvent(e); return e.defaultPrevented; })()"), false, 'Escape on Protected is left alone');
+    await evalInPage("document.querySelector('[data-key=windows]').click()");
     assert.equal((await state()).dialog, false, 'Saved windows opens without the dialog');
     // the back arrow goes home, focus on the tool's button
-    await ev("document.querySelector('[data-key=tool-back]').click()");
+    await evalInPage("document.querySelector('[data-key=tool-back]').click()");
     assert.equal((await state()).screen, 'home');
     assert.equal(await focused(), 'windows');
     await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
@@ -480,7 +480,7 @@ const B = [
     await sleep(1000);
     assert.ok((await state(w)).typing[typingTab], 'typing still recorded after the address changed in place');
     const other = (await openTabs(w, [`${BASE}/page?n=b1`]))[0];
-    await loaded(w, [other]);
+    await waitForLoad(w, [other]);
     await w(`chrome.tabs.update(${other}, { active: true })`);
     await sleep(1500);
     await w('coolHead.sweep()');
@@ -505,7 +505,7 @@ const B = [
       return id ? Number(id) : null;
     });
     const other = (await openTabs(w, [`${BASE}/page?n=b2`]))[0];
-    await loaded(w, [other]);
+    await waitForLoad(w, [other]);
     await w(`chrome.tabs.update(${other}, { active: true })`);
     await sleep(1500);
     await w('coolHead.sweep()');
@@ -524,7 +524,7 @@ const B = [
     assert.ok(cols.includes('Test helper extension'));
     await act(w, { action: 'restEnabled', on: true });
     const front = (await openTabs(w, [`${BASE}/page?n=r1`]))[0];
-    await loaded(w, [front]);
+    await waitForLoad(w, [front]);
     await act(w, { action: 'startSession', tabIds: [front] });
     await waitFor('the helper resting', async () => ((await w(`chrome.management.get(${JSON.stringify(dummy.id)})`)).enabled === false ? true : null));
     assert.deepEqual((await state(w)).rest.ids, [dummy.id]);
@@ -631,24 +631,24 @@ const B = [
     const popup = await cdp.send('Target.createTarget', { url: `chrome-extension://${ID}/popup/popup.html`, newWindow: true });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: popup.targetId, flatten: true });
     await cdp.send('Runtime.enable', {}, sessionId);
-    const ev = (x) => evaluate(cdp, sessionId, x);
-    await waitFor('the popup to draw', async () => ((await ev("document.querySelector('#app')?.innerText || ''")).includes('Effort') ? true : null));
+    const evalInPage = (x) => evaluate(cdp, sessionId, x);
+    await waitFor('the popup to draw', async () => ((await evalInPage("document.querySelector('#app')?.innerText || ''")).includes('Effort') ? true : null));
     // the window in front holds nothing that can be saved, so Save leaves it open and the dialog says so
     const blank = await w("chrome.windows.create({ url: 'about:blank', focused: true }).then((x) => x.id)");
     await sleep(500);
-    await waitFor('the tool', async () => (await ev("Boolean(document.querySelector('[data-key=save-window]'))") ? true : null));
-    await ev("document.querySelector('[data-key=save-window]').click()");
+    await waitFor('the tool', async () => (await evalInPage("Boolean(document.querySelector('[data-key=save-window]'))") ? true : null));
+    await evalInPage("document.querySelector('[data-key=save-window]').click()");
     // Enter that confirms an input method's composition doesn't save
-    await ev("document.querySelector('[data-key=window-words]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))");
+    await evalInPage("document.querySelector('[data-key=window-words]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))");
     await sleep(500);
-    assert.equal(await ev("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'no save while composing');
-    await ev("document.querySelector('[data-key=window-save]').click()");
-    const said = await waitFor('the reason in the dialog', async () => ev("document.querySelector('[role=dialog] [data-key=window-said]')?.innerText || null"));
+    assert.equal(await evalInPage("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'no save while composing');
+    await evalInPage("document.querySelector('[data-key=window-save]').click()");
+    const said = await waitFor('the reason in the dialog', async () => evalInPage("document.querySelector('[role=dialog] [data-key=window-said]')?.innerText || null"));
     assert.equal(said, 'This window has no pages to save.');
     assert.ok((await w('chrome.windows.getAll()')).some((x) => x.id === blank), 'the window stays open');
     // Typing in the field holds the popup's view still, so a tab with unsent typing in front now is found only by the
     // worker: the press asks, as the first press does, and the button becomes Save and close anyway.
-    await ev("document.querySelector('[data-key=window-words]').focus()");
+    await evalInPage("document.querySelector('[data-key=window-words]').focus()");
     const formUrl = `${BASE}/typing?n=dialog`;
     const form = await cdp.send('Target.createTarget', { url: formUrl, newWindow: true });
     const fs2 = (await cdp.send('Target.attachToTarget', { targetId: form.targetId, flatten: true })).sessionId;
@@ -661,21 +661,21 @@ const B = [
     await waitFor('typing recorded', async () => ((await state(w)).typing[formTab.id] ? true : null));
     await w(`chrome.windows.update(${formWin}, { focused: true })`);
     await sleep(300);
-    assert.equal(await ev("document.querySelector('[data-key=window-save]').innerText"), 'Save and close', 'the view had not seen the typing');
-    await ev("document.querySelector('[data-key=window-words]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))");
-    await waitFor('the second-press button', async () => ((await ev("document.querySelector('[data-key=window-save]')?.innerText")) === 'Save and close anyway' ? true : null));
-    assert.equal(await ev("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'the old reason is gone');
-    assert.match(await ev("document.querySelector('#win-risky')?.innerText || ''"), /Expense form/);
+    assert.equal(await evalInPage("document.querySelector('[data-key=window-save]').innerText"), 'Save and close', 'the view had not seen the typing');
+    await evalInPage("document.querySelector('[data-key=window-words]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))");
+    await waitFor('the second-press button', async () => ((await evalInPage("document.querySelector('[data-key=window-save]')?.innerText")) === 'Save and close anyway' ? true : null));
+    assert.equal(await evalInPage("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'the old reason is gone');
+    assert.match(await evalInPage("document.querySelector('#win-risky')?.innerText || ''"), /Expense form/);
     assert.ok((await w('chrome.windows.getAll()')).some((x) => x.id === formWin), 'the window stays open until the second press');
     // the second press saves and closes it; this popup, a tab in another window, outlives it and shows no warning
     await w('coolHead.store.load().then((s) => { globalThis.dialogTestBefore = (s.savedWindows || []).map((x) => x.id); })');
-    await ev("document.querySelector('[data-key=window-save]').click()");
+    await evalInPage("document.querySelector('[data-key=window-save]').click()");
     await waitFor('the form window to close', async () => ((await w('chrome.windows.getAll()')).some((x) => x.id === formWin) ? null : true));
     await sleep(300);
-    assert.equal(await ev("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'a save that worked is not a warning');
+    assert.equal(await evalInPage("Boolean(document.querySelector('[data-key=window-said]'))"), false, 'a save that worked is not a warning');
     assert.equal(await w('coolHead.store.load().then((s) => (s.savedWindows || []).filter((x) => !globalThis.dialogTestBefore.includes(x.id)).length)'), 1);
     // Cancel in a saved window's row puts focus back on the button that asked, Remove or Reopen
-    await ev("document.querySelector('[data-key=close-dialog]').click()");
+    await evalInPage("document.querySelector('[data-key=close-dialog]').click()");
     // a saved window of its own, in Snow Squirrel's folder (made here if this test runs without the save test before it)
     await w(`coolHead.store.load().then(async (s) => {
       const parent = s.windowsFolderId || await chrome.bookmarks.create({ title: 'Snow Squirrel windows' }).then(async (b) => { await coolHead.store.save({ windowsFolderId: b.id }); return b.id; });
@@ -684,14 +684,14 @@ const B = [
       await coolHead.store.change((st) => ({ savedWindows: [...(st.savedWindows || []), { id: f.id, savedAt: Date.now() }] }));
       globalThis.dialogTestFolder = f.id;
     })`);
-    const inRow = (prefix) => `[...document.querySelectorAll('li.savedwin')].find((li) => li.innerText.includes('Focus check'))?.querySelector('[data-key^="${prefix}"]')`;
+    const rowExpression = (prefix) => `[...document.querySelectorAll('li.savedwin')].find((li) => li.innerText.includes('Focus check'))?.querySelector('[data-key^="${prefix}"]')`;
     for (const action of ['remove', 'reopen']) {
-      const asked = await waitFor('the saved row', async () => ev(`${inRow(`win-${action}-`)}?.dataset.key || null`));
+      const asked = await waitFor('the saved row', async () => evalInPage(`${rowExpression(`win-${action}-`)}?.dataset.key || null`));
       const id = asked.slice(`win-${action}-`.length);
-      await ev(`${inRow(`win-${action}-`)}.click()`);
-      assert.equal(await ev("document.activeElement?.dataset?.key"), `win-yes-${id}`);
-      await ev(`${inRow('win-no-')}.click()`);
-      assert.equal(await ev("document.activeElement?.dataset?.key"), asked, `Cancel goes back to ${action}`);
+      await evalInPage(`${rowExpression(`win-${action}-`)}.click()`);
+      assert.equal(await evalInPage("document.activeElement?.dataset?.key"), `win-yes-${id}`);
+      await evalInPage(`${rowExpression('win-no-')}.click()`);
+      assert.equal(await evalInPage("document.activeElement?.dataset?.key"), asked, `Cancel goes back to ${action}`);
     }
     await w(`coolHead.store.load().then((s) => Promise.all([...new Set([globalThis.dialogTestFolder,
       ...(s.savedWindows || []).map((x) => x.id).filter((id) => !globalThis.dialogTestBefore.includes(id))])].map((id) => chrome.bookmarks.removeTree(id).catch(() => {}))))`);
@@ -702,48 +702,48 @@ const B = [
     const MARK = 'zzZ\u2002';
     const urls = [`${BASE}/page?n=z1`, `${BASE}/untitled`, `${BASE}/page?n=z3`, `${BASE}/page?n=z4`];
     // each opens pinned, so the level earlier tests leave can't sleep it on its own before the test does
-    const pinned = (u) => w(`chrome.tabs.create({ url: ${JSON.stringify(u)}, active: false, pinned: true }).then((x) => x.id)`);
+    const openPinnedTab = (u) => w(`chrome.tabs.create({ url: ${JSON.stringify(u)}, active: false, pinned: true }).then((x) => x.id)`);
     const ids = [];
-    for (const u of urls) ids.push(await pinned(u));
-    await loaded(w, ids);
-    const at = async (u) => (await tabsNow(w)).find((x) => x.url === u);
+    for (const u of urls) ids.push(await openPinnedTab(u));
+    await waitForLoad(w, ids);
+    const tabAt = async (u) => (await tabsNow(w)).find((x) => x.url === u);
     // a page with a title, and one without, whose tab showed its address, so the site's name follows the mark
-    const untitledShown = (await at(urls[1])).title;
+    const untitledShown = (await tabAt(urls[1])).title;
     await act(w, { action: 'sleep', tabId: ids[0] });
     await act(w, { action: 'sleep', tabId: ids[1] });
-    const a = await at(urls[0]);
-    const b = await at(urls[1]);
+    const a = await tabAt(urls[0]);
+    const b = await tabAt(urls[1]);
     assert.deepEqual([a.discarded, a.title], [true, `${MARK}Page z1`]);
     assert.deepEqual([b.discarded, b.title], [true, `${MARK}${untitledShown}`], 'what Chrome showed, its address, keeps its place after the mark');
     // a text file has no title of its own either
-    const txt = await pinned(`${BASE}/notes.txt`);
-    await loaded(w, [txt]);
-    const txtShown = (await at(`${BASE}/notes.txt`)).title;
+    const txt = await openPinnedTab(`${BASE}/notes.txt`);
+    await waitForLoad(w, [txt]);
+    const txtShown = (await tabAt(`${BASE}/notes.txt`)).title;
     await act(w, { action: 'sleep', tabId: txt });
-    const tx = await at(`${BASE}/notes.txt`);
+    const tx = await tabAt(`${BASE}/notes.txt`);
     assert.deepEqual([tx.discarded, tx.title], [true, `${MARK}${txtShown}`]);
     assert.equal((await w('coolHead.gather()')).tabs.find((x) => x.url === `${BASE}/notes.txt`).title, txtShown);
     // Chrome refusing to unload a tab leaves it awake, so the mark comes off again
-    assert.equal((await at(urls[2])).discarded, false, 'awake before');
+    assert.equal((await tabAt(urls[2])).discarded, false, 'awake before');
     await w('globalThis.realDiscard = chrome.tabs.discard; chrome.tabs.discard = () => Promise.resolve(null); true');
     try {
       await act(w, { action: 'sleep', tabId: ids[2] });
     } finally {
       await w('chrome.tabs.discard = globalThis.realDiscard; true');
     }
-    const c = await waitFor('the refused tab\'s own title', async () => { const x = await at(urls[2]); return x.title === 'Page z3' ? x : null; });
+    const c = await waitFor('the refused tab\'s own title', async () => { const x = await tabAt(urls[2]); return x.title === 'Page z3' ? x : null; });
     assert.equal(c.discarded, false);
     // a mark left on an awake tab (a worker stopped between marking and sleeping) comes off when the worker starts
     await w(`chrome.scripting.executeScript({ target: { tabId: ${ids[2]} }, func: (m) => { document.title = m + document.title; }, args: ['zzZ\\u2002'] }).then(() => true)`);
-    await waitFor('the stray mark', async () => ((await at(urls[2])).title.startsWith(MARK) ? true : null));
+    await waitFor('the stray mark', async () => ((await tabAt(urls[2])).title.startsWith(MARK) ? true : null));
     await w('coolHead.unmarkAwake().then(() => true)');
-    await waitFor('the stray mark gone', async () => ((await at(urls[2])).title === 'Page z3' ? true : null));
+    await waitFor('the stray mark gone', async () => ((await tabAt(urls[2])).title === 'Page z3' ? true : null));
     // a busy page brought to the front while it's being marked stays awake, with its own title
     // (Chrome would unload it even in front, and reload it at once, losing what was on the page)
-    const busy = await pinned(`${BASE}/busy`);
-    await loaded(w, [busy]);
-    const page = (func) => w(`chrome.scripting.executeScript({ target: { tabId: ${busy} }, func: ${func} }).then((r) => r[0].result)`);
-    await page('() => { window.stillHere = true; return true; }');
+    const busy = await openPinnedTab(`${BASE}/busy`);
+    await waitForLoad(w, [busy]);
+    const runInPage = (func) => w(`chrome.scripting.executeScript({ target: { tabId: ${busy} }, func: ${func} }).then((r) => r[0].result)`);
+    await runInPage('() => { window.stillHere = true; return true; }');
     // busy at once for 1.5 seconds (a timer in a background tab can wait up to a second, since Chrome slows them there);
     // the loop runs in the extension's own script, which shares the page's one thread, so the page can't answer meanwhile
     await w(`chrome.scripting.executeScript({ target: { tabId: ${busy} }, func: () => { const end = Date.now() + 1500; while (Date.now() < end); } }); true`);
@@ -752,8 +752,8 @@ const B = [
     await sleep(400);
     await w(`chrome.tabs.update(${busy}, { active: true }).then(() => true)`);
     assert.doesNotMatch(await asking, /to sleep/);
-    await waitFor('the busy tab awake with its own title', async () => { const x = await at(`${BASE}/busy`); return x && !x.discarded && x.title === 'Busy' ? x : null; }, 8000);
-    assert.equal(await page('() => window.stillHere === true'), true, 'never reloaded');
+    await waitFor('the busy tab awake with its own title', async () => { const x = await tabAt(`${BASE}/busy`); return x && !x.discarded && x.title === 'Busy' ? x : null; }, 8000);
+    assert.equal(await runInPage('() => window.stillHere === true'), true, 'never reloaded');
     // everything Snow Squirrel works from, the popup's lists and its plans, has the page's own title
     const seen = (await w('coolHead.gather()')).tabs;
     assert.equal(seen.find((x) => x.url === urls[0]).title, 'Page z1');
@@ -765,7 +765,7 @@ const B = [
     // a kept tab put to sleep: its record keeps the page's own title when kept tabs are noted again (a tab moved)
     await act(w, { action: 'keep', tabId: ids[3], on: true });
     await act(w, { action: 'sleep', tabId: ids[3] });
-    const d = await at(urls[3]);
+    const d = await tabAt(urls[3]);
     assert.equal(d.title, `${MARK}Page z4`);
     const was = (await state(w)).kept.find((x) => x.url === urls[3]);
     await w(`chrome.tabs.move(${d.id}, { index: 0 }).then(() => true)`);
@@ -797,7 +797,7 @@ const B = [
     assert.deepEqual(again.map((x) => x.title).sort(), [`${MARK}Page zs2`, `${MARK}${swShown}`].sort());
     // waking: the page reloads with its own title (pinned, so it isn't put back to sleep before it's read)
     await w(`chrome.tabs.update(${a.id}, { pinned: true }).then(() => chrome.tabs.reload(${a.id})).then(() => true)`);
-    const woke = await waitFor('the woken tab\'s own title', async () => { const x = await at(urls[0]); return x && !x.discarded && x.title === 'Page z1' ? x : null; });
+    const woke = await waitFor('the woken tab\'s own title', async () => { const x = await tabAt(urls[0]); return x && !x.discarded && x.title === 'Page z1' ? x : null; });
     assert.equal(woke.title, 'Page z1');
   }],
 ];
