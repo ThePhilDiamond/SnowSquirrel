@@ -42,8 +42,7 @@ Screenshots for the project must never show your own processes. These settings s
 - `COOLHEAD_SNAPSHOT_OPEN=1`: show cards open.
 - `COOLHEAD_SNAPSHOT_SETTINGS=1`: show the Settings page open, on its General tab; `=look` shows its Look tab.
 - `COOLHEAD_SNAPSHOT_WELCOME=1`: show the first-launch welcome, even beside made-up example cards.
-- `-showGauges YES` or `-showGauges NO`, after the command: show or hide the gauges for this screenshot only (they start off), without changing your own setting.
-- `-whimsy YES` or `-whimsy NO`, after the command: Whimsy on or off for this screenshot only (it starts off), without changing your own setting. On: the lake, the frost on what Snow Squirrel holds back, the drawn dials, and the network ring's rainbow; off: their plain versions (docs/ANIMATION.md).
+- `-whimsy YES` or `-whimsy NO`, after the command: Whimsy on or off for this screenshot only (it starts off), without changing your own setting. On: the lake, the frost on what Snow Squirrel holds back, and the network ring's rainbow; off: their plain versions (docs/ANIMATION.md).
 - `-toolLabels YES` or `-toolLabels NO`, after the command: show or hide the tools' names for this screenshot only, without changing your own setting.
 - `COOLHEAD_SNAPSHOT_STEPS=1`: show each option's mini-guide open.
 - `COOLHEAD_SNAPSHOT_WARM=1`: treat the Mac as warm.
@@ -65,7 +64,7 @@ Screenshots for the project must never show your own processes. These settings s
 - `COOLHEAD_SNAPSHOT_NETWORK_FROM=<a state>`, with `COOLHEAD_SNAPSHOT_NETWORK`: show the page in the first state, then the second as if Start test or Test again had been pressed on it (with `ready`, as if Stop had then been pressed), and write the panel's height before and just after, in points, to `<prefix>-heights.txt`. With `testing`, or `ready` after it, the two should match; with a result it shows the height still held, which the app lets go as the result arrives.
 - `COOLHEAD_SNAPSHOT_NETWORK_VPN=all`, `some`, `off`, or `nodns`, with `COOLHEAD_SNAPSHOT_NETWORK`: a made-up VPN that carries everything (the default), only a few addresses, or none; `nodns` has no VPN and no server to look up website names; in `done`, `fair`, and `uploads`, a made-up country websites see you in.
 
-The README's screenshots use made-up example cards. The top one, `docs/images/panel-*.png`, is `COOLHEAD_SNAPSHOT_SAMPLES="chrome-tab" COOLHEAD_SNAPSHOT_RUNNING=hot COOLHEAD_SNAPSHOT_OPEN=1 COOLHEAD_SNAPSHOT_AFTER=6`, with `-showGauges YES -whimsy YES` after the command. The calm one, `docs/images/pinned-*.png`, is `COOLHEAD_SNAPSHOT_SAMPLES="held-back|job-with-progress" COOLHEAD_SNAPSHOT_RUNNING=cool COOLHEAD_SNAPSHOT_LAKE_T=0.3 COOLHEAD_SNAPSHOT_AFTER=6`, with `-whimsy YES` after the command; `held-back` adds the two made-up lines under Managed by Snow Squirrel.
+The README's screenshots use made-up example cards. The top one, `docs/images/panel-*.png`, is `COOLHEAD_SNAPSHOT_SAMPLES="chrome-tab" COOLHEAD_SNAPSHOT_RUNNING=hot COOLHEAD_SNAPSHOT_OPEN=1 COOLHEAD_SNAPSHOT_AFTER=6`, with `-whimsy YES` after the command. The calm one, `docs/images/pinned-*.png`, is `COOLHEAD_SNAPSHOT_SAMPLES="held-back|job-with-progress" COOLHEAD_SNAPSHOT_RUNNING=cool COOLHEAD_SNAPSHOT_LAKE_T=0.3 COOLHEAD_SNAPSHOT_AFTER=6`, with `-whimsy YES` after the command; `held-back` adds the two made-up lines under Managed by Snow Squirrel.
 
 ## The icon
 
