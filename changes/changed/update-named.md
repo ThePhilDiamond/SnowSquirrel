@@ -1,1 +1,0 @@
-- While macOS prepares an update, Snow Squirrel says that this is probably why your Mac is slow or warm, or why storage is falling, and that it is for a while.
