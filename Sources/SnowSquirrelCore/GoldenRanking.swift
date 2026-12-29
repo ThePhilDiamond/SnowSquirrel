@@ -47,6 +47,8 @@ enum GoldenRanking {
     crash-loop-helpers · - · unknown · → lookup · lookup, console
     crash-loop-stopped · - · quiet · → none · console
     crash-test-tools · - · quiet · → none · console
+    crash-temporary-tool · - · quiet · → none · console
+    crash-temporary-other · - · unknown · → none · console
     disguise-macos-name · disguise · unknown · → remove · remove, share
     disguise-apple-label · disguise · unknown · → remove · remove, share
     disguise-protection-off · disguise · unknown · → protect · protect, reinstall, share
