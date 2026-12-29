@@ -1,6 +1,6 @@
 import Foundation
 
-/// Checks for Whimsy (Whimsy.swift; drawn by SnowSquirrelApp's WhimsyKit.swift): off to start, its line, the top dials'
+/// Checks for Whimsy (Whimsy.swift; drawn by SnowSquirrelApp's WhimsyKit.swift): off to start, its line,
 /// plain pictures, and the confetti, which must fall back down and be gone in time.
 extension Fixture {
     static func whimsyChecks(_ now: Date) -> [(String, Bool, String)] {
@@ -42,15 +42,6 @@ extension Fixture {
         // the line under it: as chosen, one short line, and no exclamation mark (app copy has none)
         review.append(("whimsy-line", Whimsy.line == "Strictly optional. Mildly magical." && !Whimsy.line.contains("!") && Whimsy.line.count <= 45,
                        Whimsy.line))
-
-        // the top dials with Whimsy off: three different pictures, a thermometer over the heat whichever part it is
-        let chip = HardwarePage.chip(busy: 0.2), memory = HardwarePage.memory(pressure: "normal")
-        let heats = [HardwarePage.heat(chipC: 55, thermal: "nominal", batteryC: nil, charging: false, driveC: nil),
-                     HardwarePage.heat(chipC: 40, thermal: "nominal", batteryC: 44, charging: false, driveC: nil)].compactMap { $0 }
-        let pictures = [chip, memory].map { Whimsy.plainSymbol($0) ?? "none" } + heats.map { Whimsy.plainSymbol($0) ?? "none" }
-        review.append(("whimsy-plain-dials", heats.count == 2 && heats.allSatisfy { Whimsy.plainSymbol($0) == "thermometer.medium" }
-                           && Set(pictures.prefix(3)).count == 3 && !pictures.contains("none"),
-                       zip([chip.label, memory.label] + heats.map(\.label), pictures).map { "\($0): \($1)" }.joined(separator: "; ")))
 
         // the confetti: none before it starts or once it is over; every piece from the switch rises, then falls well past
         // where it peaked; every piece of the rain is in view and falling by the end; and all are fading by then. The

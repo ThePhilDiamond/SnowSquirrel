@@ -24,7 +24,7 @@ The pale blue keeps the text color, 11.4:1 or more in light and 9.2:1 or more in
 
 | Status | Color | Used for |
 |---|---|---|
-| All good | macOS green | the top row's wash, gauges, the menu bar badge |
+| All good | macOS green | the top row's wash and bars, the menu bar badge |
 | Needs a look | yellow `#FFBD00` | the same |
 | Problem | macOS red | the same; "ends without saving" on options |
 | Caution | macOS orange | warnings on cards |
@@ -47,7 +47,7 @@ The system font everywhere, so each feels native: SF Pro on the Mac (SwiftUI's d
 
 ## Motion
 
-Every animation follows [ANIMATION.md](ANIMATION.md): status motion (a test running, a box waiting, the snowflake melting) always shows; charming drawings (the lake, the frost, the dials, the confetti) show only with Whimsy on, and each has a plain version for Whimsy off. Reduce motion holds all of them still.
+Every animation follows [ANIMATION.md](ANIMATION.md): status motion (a test running, a box waiting, the snowflake melting) always shows; charming drawings (the lake, the frost, the confetti) show only with Whimsy on, and each has a plain version for Whimsy off. Reduce motion holds all of them still.
 
 ## Voice
 
@@ -59,7 +59,7 @@ Every animation follows [ANIMATION.md](ANIMATION.md): status motion (a test runn
 - Each option says what it does and what it costs before it's pressed.
 - Each fact once. A card says each fact in one place: the headline, an option's title, or the explanation. A sentence that would say it again is cut, not reworded.
 - One word for each idea, from the word list in docs/CARD-TEMPLATE.md ("app", "program", "part of macOS", "working hard", "heat", "stuck", "not responding", "memory", "storage", "Quit", "Stop", "Run it cooler"); four words say how sure Snow Squirrel is: none for a fact, "probably", "may", and "usually".
-- Figures as numerals, rounded, with "about" for an estimate (a "~" only where space is tight and the text isn't a sentence: Nerdy stuff, the dials, the menu bar); times written as 2:30pm.
+- Figures as numerals, rounded, with "about" for an estimate (a "~" only where space is tight and the text isn't a sentence: Nerdy stuff, the menu bar); times written as 2:30pm.
 - A wording change stays only if the card ends up shorter or clearer, read card by card (25 and 26 November 2026).
 
 ## The panel

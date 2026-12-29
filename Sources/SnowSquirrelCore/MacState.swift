@@ -29,6 +29,8 @@ public struct MacState {
     /// Memory moved to the disk in about the last 2 minutes (set by the Watcher from `swapOutPages`).
     public var swappedOutMB: Double?
     public var memoryGB = 0.0
+    /// Memory in use, as Activity Monitor counts it (see `memoryUsed`); nil when it couldn't be read.
+    public var memoryUsedBytes: UInt64?
     public var cores = 0
     /// Tasks ready to run, on average over about the last 10 seconds (see ReadyQueue), set by the watcher each tick with
     /// the chip's load: above the number of cores, some wait their turn for the chip, so everything runs slower. Nil
@@ -78,9 +80,22 @@ public struct MacState {
         let r = withUnsafeMutablePointer(to: &vm) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
         }
-        if r == KERN_SUCCESS { s.swapOutPages = vm.swapouts }
+        var page: vm_size_t = 0
+        if r == KERN_SUCCESS {
+            s.swapOutPages = vm.swapouts
+            if host_page_size(mach_host_self(), &page) == KERN_SUCCESS {
+                s.memoryUsedBytes = memoryUsed(anonymous: UInt64(vm.internal_page_count), purgeable: UInt64(vm.purgeable_count),
+                                               wired: UInt64(vm.wire_count), compressor: UInt64(vm.compressor_page_count), pageSize: UInt64(page))
+            }
+        }
         s.readBattery()
         return s
+    }
+
+    /// Activity Monitor's "Memory Used": the memory apps hold (anonymous pages, less those macOS may drop at will), what
+    /// is wired in place, and what the compressor takes up. Not cached files, which macOS frees when asked.
+    public static func memoryUsed(anonymous: UInt64, purgeable: UInt64, wired: UInt64, compressor: UInt64, pageSize: UInt64) -> UInt64 {
+        ((anonymous > purgeable ? anonymous - purgeable : 0) + wired + compressor) * pageSize
     }
 
     /// Memory is tight: macOS says so (warning or critical), or the Mac is moving a lot of memory to its disk while

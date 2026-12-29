@@ -2,7 +2,7 @@ import Foundation
 
 /// Whimsy, in the welcome and under Settings, Look: the one switch every charming animation checks (docs/ANIMATION.md).
 /// Off to start. With it off, each one gives way to its plain version: the lake to words, the frost on held-back items
-/// to a plain card, the top dials to words, the network ring's rainbow to blue. Reduce motion is separate: it decides
+/// to a plain card, the network ring's rainbow to blue. Reduce motion is separate: it decides
 /// whether a drawing moves, Whimsy whether it is drawn.
 public enum Whimsy {
     /// The setting's key in the app's defaults. Unset means off.
@@ -15,7 +15,7 @@ public enum Whimsy {
     /// switch without finishing never counts as an answer.
     public static let askedKey = "whimsyAsked"
     /// Someone who finished the welcome before Whimsy existed, and has not yet finished its card: the card in the panel
-    /// asks them (WhimsyCard), since the frost, the dials, and the rainbow they know now come with Whimsy.
+    /// asks them (WhimsyCard), since the frost and the rainbow they know now come with Whimsy.
     public static func asks(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: welcomedKey) && !defaults.bool(forKey: askedKey)
     }
@@ -23,11 +23,6 @@ public enum Whimsy {
     public static func markDecided(_ defaults: UserDefaults = .standard) { defaults.set(true, forKey: askedKey) }
     /// The line under its name: coy on purpose, since turning it on shows what it does at once.
     public static let line = "Strictly optional. Mildly magical."
-
-    /// The top dials' picture with Whimsy off, over the word: the part's own icon for chip load and memory, and a
-    /// thermometer for heat, so the chip's load and the chip's heat don't show the same picture side by side (the
-    /// label under it names whose heat).
-    public static func plainSymbol(_ g: HardwarePage.Gauge) -> String? { g.isTemperature ? "thermometer.medium" : g.symbol }
 
     /// The confetti when Whimsy is turned on: a burst from the switch, up and out, then a rain from above, falling and
     /// fading out by `length` seconds. Kept here so the selftest can check every piece falls back down and is gone in time.
