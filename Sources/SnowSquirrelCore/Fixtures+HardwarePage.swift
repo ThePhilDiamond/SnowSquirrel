@@ -243,8 +243,10 @@ extension Fixture {
         let figures = [HardwarePage.chip(busy: 0.924).figure, HardwarePage.chip(busy: 1.4).figure, HardwarePage.chip(busy: 0.796).figure, HardwarePage.chip(busy: nil).figure,
                        HardwarePage.memoryFigure(usedBytes: 9 * gib, totalGB: 16), HardwarePage.memoryFigure(usedBytes: UInt64(15.6 * Double(gib)), totalGB: 16),
                        HardwarePage.memoryFigure(usedBytes: 200 * gib, totalGB: 192), HardwarePage.memoryFigure(usedBytes: nil, totalGB: 16),
+                       HardwarePage.memoryFigure(usedBytes: UInt64(100.5 * Double(gib)), totalGB: 128),
+                       HardwarePage.chip(busy: .nan).figure,
                        HardwarePage.memoryFigure(usedBytes: gib, totalGB: 0), HardwarePage.heat(chipC: nil, thermal: "fair").figure].map { $0 ?? "none" }
-        review.append(("top-row-figures", figures == ["92% busy", "100% busy", "79% busy", "none", "9 of 16 GB used", "15.6 of 16 GB used", "192 of 192 GB used", "none", "none", "none"],
+        review.append(("top-row-figures", figures == ["92% busy", "100% busy", "79% busy", "none", "9 of 16 GB used", "15.6 of 16 GB used", "192 of 192 GB used", "none", "100 of 128 GB used", "none", "none", "none"],
                        figures.joined(separator: ", ")))
 
         // memory used as Activity Monitor counts it: app (anonymous less purgeable), wired, and compressed pages
@@ -382,7 +384,7 @@ extension Fixture {
                       HardwarePage.chip(busy: 0.9).spoken(verbose: true), HardwarePage.chip(busy: nil).spoken(verbose: true)]
         let rv = reviewMem == ["Tight", "Reading…", "Fine"]
             && titles == ["Battery hot", "Running hot", "Battery warm", "Running warm", "Running warm", "none"] && live1
-            && spoken == ["Battery heat Hot", "Chip Very busy", "Chip Very busy, 90% busy", "Chip not read yet"]
+            && spoken == ["Hot", "Very busy", "Very busy, 90% busy", "not read yet"]
         review.append(("dials-review-fixes", rv, "memory \(reviewMem); titles \(titles); live \(live1); spoken \(spoken)"))
 
         // the heat dial: the part nearest its own limit, the chip on a tie; a battery warm while charging is expected

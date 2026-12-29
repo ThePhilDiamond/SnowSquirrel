@@ -262,9 +262,10 @@ public enum HardwarePage {
             }
         }
         /// What VoiceOver says: the name and the word, and in verbose mode the figure.
+        /// The value only: VoiceOver says the label as the element's name, which stays put as readings change.
         public func spoken(verbose: Bool = false) -> String {
-            if level < 0 { return "\(label) not read yet" }
-            return "\(label) \(text)" + (verbose ? figure.map { ", \($0)" } ?? "" : "")
+            if level < 0 { return "not read yet" }
+            return text + (verbose ? figure.map { ", \($0)" } ?? "" : "")
         }
         /// How far the bar fills, by how serious the reading is; nothing before the first reading.
         public var fill: Double { [0: 0.25, 1: 0.62, 2: 1.0][level] ?? 0 }
@@ -357,7 +358,7 @@ public enum HardwarePage {
     /// half, Busy from half, Very busy from 80%. Only Very busy is worth watching, and never more: a busy chip on a cool
     /// Mac is just work, so it doesn't count toward the snowflake. Nil busy (no reading yet) is an empty bar.
     public static func chip(busy: Double?) -> Gauge {
-        guard let busy else { return Gauge(name: "Chip", level: -1, text: reading, symbol: "cpu") }
+        guard let busy, busy.isFinite else { return Gauge(name: "Chip", level: -1, text: reading, symbol: "cpu") }
         let b = min(max(busy, 0), 1), step = b >= ChipLoad.heavy ? 2 : b >= ChipLoad.medium ? 1 : 0
         return Gauge(name: "Chip", level: step == 2 ? 1 : 0, text: ["Light", "Busy", "Very busy"][step],
                      figure: "\(Int((b * 100 + 1e-9).rounded(.down)))% busy", symbol: "cpu")
@@ -374,7 +375,7 @@ public enum HardwarePage {
     public static func memoryFigure(usedBytes: UInt64?, totalGB: Double) -> String? {
         guard let usedBytes, totalGB > 0 else { return nil }
         let used = min(Double(usedBytes) / 1_073_741_824, totalGB)
-        var text = String(format: "%.1f", used)
+        var text = String(format: totalGB >= 100 ? "%.0f" : "%.1f", used)
         if text.hasSuffix(".0") { text.removeLast(2) }
         return "\(text) of \(String(format: "%.0f", totalGB)) GB used"
     }

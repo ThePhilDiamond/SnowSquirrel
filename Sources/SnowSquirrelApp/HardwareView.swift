@@ -480,7 +480,7 @@ struct RunningStrip: View {
     /// The row under the title: three equal columns, each a part's icon beside its name and word over a bar.
     var readings: some View {
         HStack(spacing: 0) {
-            ForEach(gauges, id: \.name) { g in
+            ForEach(Array(gauges.enumerated()), id: \.offset) { _, g in
                 reading(g).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -508,7 +508,8 @@ struct RunningStrip: View {
             .frame(width: RunningStrip.barSize.width, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(g.spoken(verbose: verbose))
+        .accessibilityLabel(g.label)
+        .accessibilityValue(g.spoken(verbose: verbose))
         .help(HardwarePage.help(g))
     }
 
