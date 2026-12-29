@@ -230,13 +230,21 @@ extension Fixture {
         let dg4 = ([chips[0], mems[0]] + heats).map(\.label) == ["Chip", "Memory", "Temperature", "Battery heat", "Drive heat"]
         review.append(("top-row-readings", dg1 && dg2 && dg3 && dg4, (chips + mems + heats).map { "\($0.label) \($0.text) level \($0.level) fill \($0.fill)" }.joined(separator: ", ")))
 
+        // no chip temperature (an Intel Mac): macOS's step still wins over a cool battery or a warm drive
+        let unsensed = [HardwarePage.heat(chipC: nil, thermal: "critical", batteryC: 31, driveC: 34),
+                        HardwarePage.heat(chipC: nil, thermal: "serious", driveC: 72),
+                        HardwarePage.heat(chipC: nil, thermal: "nominal", batteryC: 46),
+                        HardwarePage.heat(chipC: nil, thermal: "unknown", batteryC: 31)]
+        review.append(("temperature-unsensed-chip", unsensed.map(\.name) == ["Chip temperature", "Chip temperature", "Battery temperature", "Battery temperature"]
+                       && unsensed.map(\.level) == [2, 2, 2, 0], unsensed.map { "\($0.label) \($0.text)" }.joined(separator: ", ")))
+
         // verbose mode's figures: the chip's share, memory used of the total, the temperature; none before a reading
         let gib: UInt64 = 1_073_741_824
-        let figures = [HardwarePage.chip(busy: 0.924).figure, HardwarePage.chip(busy: 1.4).figure, HardwarePage.chip(busy: nil).figure,
+        let figures = [HardwarePage.chip(busy: 0.924).figure, HardwarePage.chip(busy: 1.4).figure, HardwarePage.chip(busy: 0.796).figure, HardwarePage.chip(busy: nil).figure,
                        HardwarePage.memoryFigure(usedBytes: 9 * gib, totalGB: 16), HardwarePage.memoryFigure(usedBytes: UInt64(15.6 * Double(gib)), totalGB: 16),
                        HardwarePage.memoryFigure(usedBytes: 200 * gib, totalGB: 192), HardwarePage.memoryFigure(usedBytes: nil, totalGB: 16),
                        HardwarePage.memoryFigure(usedBytes: gib, totalGB: 0), HardwarePage.heat(chipC: nil, thermal: "fair").figure].map { $0 ?? "none" }
-        review.append(("top-row-figures", figures == ["92% busy", "100% busy", "none", "9 of 16 GB used", "15.6 of 16 GB used", "192 of 192 GB used", "none", "none", "none"],
+        review.append(("top-row-figures", figures == ["92% busy", "100% busy", "79% busy", "none", "9 of 16 GB used", "15.6 of 16 GB used", "192 of 192 GB used", "none", "none", "none"],
                        figures.joined(separator: ", ")))
 
         // memory used as Activity Monitor counts it: app (anonymous less purgeable), wired, and compressed pages
@@ -385,7 +393,7 @@ extension Fixture {
                  HardwarePage.heat(chipC: 75, thermal: "fair", batteryC: 42),                         // a tie, both warm: chip
                  HardwarePage.heat(chipC: 55, thermal: "nominal", driveC: 72),                        // warm drive
                  HardwarePage.heat(chipC: nil, thermal: "nominal", batteryC: 31)]                     // no chip reading
-        let h1 = h.map(\.name) == ["Chip temperature", "Battery temperature", "Chip temperature", "Battery temperature", "Chip temperature", "Drive temperature", "Battery temperature"]
+        let h1 = h.map(\.name) == ["Chip temperature", "Battery temperature", "Chip temperature", "Battery temperature", "Chip temperature", "Drive temperature", "Chip temperature"]
             && h.map(\.level) == [0, 2, 0, 1, 1, 1, 0]
         review.append(("heat-ring-part", h1, h.map { "\($0.name) \($0.text) level \($0.level)" }.joined(separator: ", ")))
         // one heat scale: the chip's dial and the panel's title take the same step from macOS's thermal state, so "Running

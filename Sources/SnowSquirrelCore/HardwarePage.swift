@@ -285,20 +285,22 @@ public enum HardwarePage {
     /// it.
     /// Memory is inside the chip on Apple silicon, so the chip's reading covers it.
     public static func heat(chipC: Double?, thermal: String, batteryC: Double? = nil, charging: Bool = false, driveC: Double? = nil) -> Gauge {
-        let chipLevel = chipC == nil ? -1 : chipHeatLevel(thermal: thermal)
+        // macOS's step counts with or without the chip's temperature, so on a Mac whose chip can't be read a cool
+        // battery or a warm drive never stands in front of "Hot"
+        let known = ["nominal", "fair", "serious", "critical"].contains(thermal)
+        let chipLevel = known ? chipHeatLevel(thermal: thermal) : -1
         let batteryLevel = batteryC.map { batteryHeatLevel($0, charging: charging) } ?? -1
         let driveLevel = driveC.map(driveHeatLevel) ?? -1
         func part(_ name: String, _ level: Int, _ c: Double?, _ symbol: String) -> Gauge {
             Gauge(name: name, level: level, text: level < 0 ? reading : heatWords[level], figure: c.map { Fmt.temperature($0) }, symbol: symbol)
         }
-        if let b = batteryC, batteryLevel > chipLevel, batteryLevel >= driveLevel, batteryLevel > 0 || chipC == nil {
+        if let b = batteryC, batteryLevel > chipLevel, batteryLevel >= driveLevel, batteryLevel > 0 || (!known && chipC == nil) {
             return part("Battery temperature", batteryLevel, b, "battery.75percent")
         }
         if let d = driveC, driveLevel > chipLevel, driveLevel > 0 {
             return part("Drive temperature", driveLevel, d, "internaldrive")
         }
-        let known = ["nominal", "fair", "serious", "critical"].contains(thermal)
-        return part("Chip temperature", known ? chipHeatLevel(thermal: thermal) : -1, chipC, "thermometer.medium")
+        return part("Chip temperature", chipLevel, chipC, "thermometer.medium")
     }
     /// The chip's heat by macOS's own steps: nominal 0, fair 1 (warm), serious and critical 2 (hot), the same steps as the
     /// panel's title (`heatTitle`). The heat dial and the Hardware page's chip tile both use it.
@@ -358,7 +360,7 @@ public enum HardwarePage {
         guard let busy else { return Gauge(name: "Chip", level: -1, text: reading, symbol: "cpu") }
         let b = min(max(busy, 0), 1), step = b >= ChipLoad.heavy ? 2 : b >= ChipLoad.medium ? 1 : 0
         return Gauge(name: "Chip", level: step == 2 ? 1 : 0, text: ["Light", "Busy", "Very busy"][step],
-                     figure: "\(Int((b * 100).rounded()))% busy", symbol: "cpu")
+                     figure: "\(Int((b * 100 + 1e-9).rounded(.down)))% busy", symbol: "cpu")
     }
     /// Memory by macOS's own pressure: Fine (normal), Tight (warning), Full (critical); empty when it couldn't be read,
     /// rather than claiming Fine. The figure is how much is used (see `MacState.memoryUsed`), which decides nothing.

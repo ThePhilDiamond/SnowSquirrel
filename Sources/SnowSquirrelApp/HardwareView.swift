@@ -333,6 +333,7 @@ struct TabbedPane: Shape {
 /// flames) with a few words, and three dials, chip load, memory, and heat, each showing its step. Their meanings are in
 /// the tooltips.
 struct RunningStrip: View {
+    @ObservedObject private var focus = PanelFocus.shared
     let watcher: Watcher
     // the snowflake is drawn in the panel's own look: read here, so a switch of Appearance draws it again in the new one
     @Environment(\.colorScheme) private var scheme
@@ -519,9 +520,9 @@ struct RunningStrip: View {
         let size = RunningStrip.barSize, color = RunningStrip.severity(g.level), length = size.width * g.fill
         return ZStack(alignment: .leading) {
             Color.primary.opacity(contrast == .increased ? 0.12 : 0.05)
-            if g.level < 0 { Color.primary.opacity(0.22).modifier(Pulse(on: true)) }
+            if g.level < 0 { Color.primary.opacity(0.22).modifier(Pulse(on: focus.visible)) }
             color.opacity(0.3).frame(width: length)
-            if verbose, let figure = g.figure {
+            if verbose, g.level >= 0, let figure = g.figure {
                 Text(figure).font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(Ink.text)
                     .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 6).padding(.bottom, 3)
             }
