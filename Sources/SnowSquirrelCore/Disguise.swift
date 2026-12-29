@@ -251,7 +251,7 @@ public enum Disguise {
                 // the system's own launch items need an administrator (see the padlock line in the research)
                 fix = Fix.guide("loginitems", "Turn it off in Login Items", "This shows how. It needs an administrator password.",
                                 steps: ["Open \(Fmt.path("System Settings", "General", "Login Items & Extensions")).",
-                                        "Under \(Fmt.underlined("Allow in the Background")), find the item for \(file) and turn it off.",
+                                        "In the list of apps that run in the background, find the item for \(file) and turn it off.",
                                         "Enter an administrator password if asked."], recommended: true)
             }
             return Card(state: .unknown, CardTemplate("a background item", .words("pretends to be Apple's"), .probablyHarmful,
