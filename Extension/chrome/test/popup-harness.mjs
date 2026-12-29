@@ -28,8 +28,8 @@ export class El {
   get clientHeight() { return 0; } get scrollHeight() { return 0; }
   fire(n, extra = {}) { for (const f of this.listeners[n] || []) f({ currentTarget: this, target: this, stopPropagation() {}, preventDefault() { this.prevented = true; }, ...extra }); }
 }
-const deep = () => new Proxy(function () {}, { get: () => deep(), apply: () => deep(), set: () => true });
-El.prototype.getContext = () => deep();
+const deepStub = () => new Proxy(function () {}, { get: () => deepStub(), apply: () => deepStub(), set: () => true });
+El.prototype.getContext = () => deepStub();
 const root = new El('div'); const say = new El('div');
 globalThis.document = { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), importNode: (n) => n, activeElement: null, body: {},
   documentElement: new El('html'), getElementById: (id) => (id === 'app' ? root : id === 'say' ? say : null), addEventListener() {} };
@@ -37,7 +37,7 @@ globalThis.DOMParser = class { parseFromString() { return { documentElement: { c
 globalThis.getComputedStyle = () => ({ color: 'rgb(0,0,0)' });
 globalThis.CSS = { escape: (s) => s };
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }), close() {} };
-const ev = () => ({ addListener() {} });
+const fakeEvent = () => ({ addListener() {} });
 export const timers = [];
 const realSetTimeout = setTimeout;
 globalThis.setTimeout = (fn, ms) => { if (ms >= 1000) { const t = { fn, ms, live: true }; timers.push(t); return t; } return realSetTimeout(fn, ms); };
@@ -46,7 +46,7 @@ export const H = { view: null, hold: null, sent: [] };
 globalThis.chrome = {
   runtime: { onMessage: { addListener: (f) => { H.onMessage = f; } }, sendMessage: (m) => { H.sent.push(m); if (m.type === 'view') return Promise.resolve(H.view); if (m.type === 'start') return Promise.resolve(H.start); if (m.type === 'act' && m.action === 'theme') return Promise.resolve(null);
     if (m.type === 'act') { if (H.hold) return new Promise((res) => { H.hold.push(() => res(H.reply(m))); }); return Promise.resolve(H.reply(m)); } return Promise.resolve(null); } },
-  storage: { onChanged: { addListener: (f) => { H.storageChanged = f; } } }, tabs: { onUpdated: ev(), onRemoved: ev(), onCreated: ev(), onActivated: ev(), update: async () => null, create: async () => null },
+  storage: { onChanged: { addListener: (f) => { H.storageChanged = f; } } }, tabs: { onUpdated: fakeEvent(), onRemoved: fakeEvent(), onCreated: fakeEvent(), onActivated: fakeEvent(), update: async () => null, create: async () => null },
   windows: { update: async () => null }, permissions: { request: async () => false },
 };
 H.reply = (m) => ({ said: `did ${m.action}`, undo: ['sleepOthers', 'merge'].includes(m.action) ? `token-${m.action}` : undefined, view: H.view });

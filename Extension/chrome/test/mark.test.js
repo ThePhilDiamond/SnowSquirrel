@@ -95,7 +95,7 @@ test('every tab the worker reads comes through tabsNow or tabNow, which take the
 });
 
 test('each time the worker starts, a mark left on an awake tab comes off', () => {
-  assert.match(worker, /\nunmarkAwake\(\)\.catch\(oops\);\n/);
+  assert.match(worker, /\nunmarkAwake\(\)\.catch\(logError\);\n/);
 });
 
 test('tabs that arrive another way are cleaned too: a window\'s tabs and each tab update', () => {

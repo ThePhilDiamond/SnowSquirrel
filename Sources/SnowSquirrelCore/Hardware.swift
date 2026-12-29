@@ -428,7 +428,7 @@ extension HardwareReport {
     /// This report with the battery's live temperature and charging (read every 10 seconds) when its heat level has
     /// changed since the report was read, so the battery's card, the heat dial, the snowflake, and the Power page agree
     /// within one sample rather than up to 10 minutes apart; nil when nothing changed.
-    public func followingLive(_ mac: MacState) -> HardwareReport? {
+    public func withLiveBattery(_ mac: MacState) -> HardwareReport? {
         guard var b = battery, let t = mac.batteryTempC else { return nil }
         let was = b.temperatureC.map { HardwarePage.batteryHeatLevel($0, charging: b.charging) } ?? 0
         guard HardwarePage.batteryHeatLevel(t, charging: mac.charging) != was else { return nil }

@@ -25,24 +25,24 @@ test('pages report their start and Chat; the reload and Chat buttons work from t
   const ch = await loadWorker(W);
   for (const f of listeners.message) f({ type: 'link', app: 'running' });
   await W.settle(200);
-  const page = (tab, m, frameId = 0, url = tab.url) => W.fire('runtime.onMessage', m, { id: 'fakeextid', tab: { ...tab }, frameId, url }, () => {});
+  const sendFromPage = (tab, m, frameId = 0, url = tab.url) => W.fire('runtime.onMessage', m, { id: 'fakeextid', tab: { ...tab }, frameId, url }, () => {});
 
   // each page says when it started; a typing page also has typing not sent
   const start = W.clock() - 3 * DAY;
-  for (const t of [gmail, old, typing]) page(t, { type: 'loaded', at: start });
-  page(typing, { type: 'typing', dirty: true });
-  page(front, { type: 'loaded', at: start });
+  for (const t of [gmail, old, typing]) sendFromPage(t, { type: 'loaded', at: start });
+  sendFromPage(typing, { type: 'typing', dirty: true });
+  sendFromPage(front, { type: 'loaded', at: start });
   await W.settle(200);
   // Chat: only from a frame of chat.google.com inside a Gmail tab, as Chrome names the sender
-  page(old, { type: 'chat' }, 3, 'https://chat.google.com/frame');             // not a Gmail tab
-  page(gmail, { type: 'chat' }, 0, 'https://chat.google.com/frame');           // the top frame is Gmail itself
-  page(gmail, { type: 'chat' }, 3, 'https://evil.example/');                   // not Chat's address
+  sendFromPage(old, { type: 'chat' }, 3, 'https://chat.google.com/frame');             // not a Gmail tab
+  sendFromPage(gmail, { type: 'chat' }, 0, 'https://chat.google.com/frame');           // the top frame is Gmail itself
+  sendFromPage(gmail, { type: 'chat' }, 3, 'https://evil.example/');                   // not Chat's address
   await W.settle(200);
   assert.equal((await ch.viewFor()).gmailChat, null);
-  page(gmail, { type: 'chat' }, 3, 'https://chat.google.com/u/1/frame');
+  sendFromPage(gmail, { type: 'chat' }, 3, 'https://chat.google.com/u/1/frame');
   // a start time from the future is not kept, nor one from a frame below the top
-  page(old, { type: 'loaded', at: W.clock() + 3 * DAY });
-  page(old, { type: 'loaded', at: W.clock() }, 2);
+  sendFromPage(old, { type: 'loaded', at: W.clock() + 3 * DAY });
+  sendFromPage(old, { type: 'loaded', at: W.clock() }, 2);
   await W.settle(200);
 
   const v = await ch.viewFor();
@@ -74,10 +74,10 @@ test('pages report their start and Chat; the reload and Chat buttons work from t
   assert.match(again.done, /^No tabs to reload/);
 
   // the new Gmail page has no Chat frame yet: the card goes until its Chat frame says it is there
-  page(gmail, { type: 'loaded', at: W.clock() });
+  sendFromPage(gmail, { type: 'loaded', at: W.clock() });
   await W.settle(200);
   assert.equal((await ch.viewFor()).gmailChat, null);
-  page(gmail, { type: 'chat' }, 4, 'https://chat.google.com/u/1/frame');
+  sendFromPage(gmail, { type: 'chat' }, 4, 'https://chat.google.com/u/1/frame');
   await W.settle(200);
   assert.ok((await ch.viewFor()).gmailChat);
   // asked from Snow Squirrel's card
@@ -98,8 +98,8 @@ test('pages report their start and Chat; the reload and Chat buttons work from t
   assert.deepEqual(created.map((p) => p.url), ['https://mail.google.com/mail/#settings/chat']);
   // Gmail back, its page and Chat reporting again: the card is there
   W.tabs().push(gmail);
-  page(gmail, { type: 'loaded', at: W.clock() });
-  page(gmail, { type: 'chat' }, 4, 'https://chat.google.com/u/1/frame');
+  sendFromPage(gmail, { type: 'loaded', at: W.clock() });
+  sendFromPage(gmail, { type: 'chat' }, 4, 'https://chat.google.com/u/1/frame');
   await W.settle(200);
   assert.ok((await ch.viewFor()).gmailChat);
 
@@ -110,7 +110,7 @@ test('pages report their start and Chat; the reload and Chat buttons work from t
 
   // a tab that sleeps, or closes, forgets when its page started and its Chat
   await ch.store.save({ chatKept: false });
-  page(old, { type: 'loaded', at: W.clock() - 5 * DAY });
+  sendFromPage(old, { type: 'loaded', at: W.clock() - 5 * DAY });
   await W.settle(200);
   W.byId(old.id).discarded = true;
   W.fire('tabs.onUpdated', old.id, { discarded: true }, { ...W.byId(old.id) });

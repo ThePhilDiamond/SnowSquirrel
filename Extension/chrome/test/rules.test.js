@@ -6,8 +6,8 @@ import { suggest, windowOnly, startPlan, join, leave, groupPlan } from '../src/l
 import { rematch, keepRecord, windowOrdinals } from '../src/logic/keep.js';
 import { heldReasons, primaryReason, risk, heldCounts, isCallPage } from '../src/logic/reasons.js';
 import { recordActivation, rankMostUsed, lastUsed, replaceId, pruneUse } from '../src/logic/usage.js';
-import { kindOf, isAlwaysOn, restPlan, columns, move, shouldWake, everySite } from '../src/logic/extensions.js';
-import { tab, ctx, used, NOW, MIN } from './helpers.js';
+import { kindOf, isAlwaysOn, restPlan, columns, move, shouldWake, runsOnEverySite } from '../src/logic/extensions.js';
+import { tab, makeContext, useRecord, NOW, MIN } from './helpers.js';
 
 // ---- duplicates ----
 
@@ -15,7 +15,7 @@ test('duplicates keep the copy used last and close the others', () => {
   const a1 = tab({ url: 'https://mail.example.com/inbox', title: 'Inbox' });
   const a2 = tab({ url: 'https://mail.example.com/inbox', title: 'Inbox' });
   const b = tab();
-  const g = findDuplicates([a1, a2, b], ctx({ use: { [a1.id]: used(1), [a2.id]: used(20) } }));
+  const g = findDuplicates([a1, a2, b], makeContext({ use: { [a1.id]: useRecord(1), [a2.id]: useRecord(20) } }));
   assert.equal(g.length, 1);
   assert.equal(g[0].keepId, a1.id);
   assert.deepEqual(g[0].closeIds, [a2.id]);
@@ -27,7 +27,7 @@ test('two Gmail accounts are not duplicates, and a different fragment is a diffe
     tab({ url: 'https://mail.google.com/mail/u/0/#inbox' }), tab({ url: 'https://mail.google.com/mail/u/1/#inbox' }),
     tab({ url: 'https://mail.google.com/mail/u/0/#sent' }),
   ];
-  assert.deepEqual(findDuplicates(tabs, ctx()), []);
+  assert.deepEqual(findDuplicates(tabs, makeContext()), []);
 });
 
 test('a copy that is in front, kept, pinned, playing, or holding typing is never closed', () => {
@@ -37,11 +37,11 @@ test('a copy that is in front, kept, pinned, playing, or holding typing is never
   const pinned = tab({ url, pinned: true });
   const typing = tab({ url });
   const plain = tab({ url });
-  const g = findDuplicates([front, kept, pinned, typing, plain], ctx({ kept: new Set([kept.id]), typing: { [typing.id]: true } }));
+  const g = findDuplicates([front, kept, pinned, typing, plain], makeContext({ kept: new Set([kept.id]), typing: { [typing.id]: true } }));
   assert.equal(g[0].keepId, front.id);
   assert.deepEqual(g[0].closeIds, [plain.id]);
   // Nothing closable: no card at all.
-  assert.deepEqual(findDuplicates([front, kept], ctx({ kept: new Set([kept.id]) })), []);
+  assert.deepEqual(findDuplicates([front, kept], makeContext({ kept: new Set([kept.id]) })), []);
 });
 
 // ---- sessions ----
@@ -53,7 +53,7 @@ test('suggestions: the tab in front, calls, sound, kept, and the last 10 minutes
   const kept = tab();
   const recent = tab();
   const old = tab();
-  const c = ctx({ frontTabId: front.id, kept: new Set([kept.id]), use: { [recent.id]: used(4), [old.id]: used(40) } });
+  const c = makeContext({ frontTabId: front.id, kept: new Set([kept.id]), use: { [recent.id]: useRecord(4), [old.id]: useRecord(40) } });
   const s = suggest([old, recent, kept, music, call, front], c);
   assert.deepEqual(s.suggested.map((r) => r.id), [front.id, call.id, music.id, kept.id, recent.id]);
   assert.deepEqual(s.suggested.map((r) => r.why), ["The tab you're on", 'On a call', 'Playing sound', 'Kept by you', 'Used 4 minutes ago']);
@@ -72,7 +72,7 @@ test('starting sleeps unticked tabs and says which stay loaded and why', () => {
   const music = tab({ audible: true });
   const typing = tab();
   const otherWindowFront = tab({ active: true, windowId: 2 });
-  const p = startPlan([front, other, music, typing, otherWindowFront], [front.id], ctx({ typing: { [typing.id]: true } }));
+  const p = startPlan([front, other, music, typing, otherWindowFront], [front.id], makeContext({ typing: { [typing.id]: true } }));
   assert.deepEqual(p.sleep, [other.id]);
   assert.deepEqual(p.stayLoaded, [{ id: music.id, reason: 'sound' }, { id: typing.id, reason: 'typing' }, { id: otherWindowFront.id, reason: 'active' }]);
 });
@@ -140,7 +140,7 @@ test('a kept tab not open any more is reported lost', () => {
 
 test('reasons come in order of what would be lost first', () => {
   const t = tab({ pinned: true, audible: true });
-  const r = heldReasons(t, ctx({ typing: { [t.id]: true }, kept: new Set([t.id]) }));
+  const r = heldReasons(t, makeContext({ typing: { [t.id]: true }, kept: new Set([t.id]) }));
   assert.deepEqual(r, ['typing', 'sound', 'kept', 'pinned']);
   assert.equal(primaryReason(r), 'typing');
   assert.equal(risk(r), 'typing');
@@ -151,7 +151,7 @@ test('held counts add up to the tabs held, each under its main reason', () => {
   const t1 = tab({ audible: true, pinned: true });
   const t2 = tab({ pinned: true });
   const t3 = tab({ pinned: true, discarded: true });
-  const counts = heldCounts([t1, t2, t3, tab()], ctx());
+  const counts = heldCounts([t1, t2, t3, tab()], makeContext());
   assert.equal(counts.sound, 1);
   assert.equal(counts.pinned, 1);
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 2);
@@ -329,10 +329,10 @@ test('banking, work sign-in, and accessibility extensions stay on; one that runs
   assert.equal(kindOf({ name: 'Read Aloud: A Text to Speech Voice Reader', permissions: [] }), 'access');
   assert.equal(kindOf({ name: 'Grammar Helper', permissions: [] }), 'other');
   assert.equal(isAlwaysOn({ name: 'Okta Browser Plugin', permissions: [] }, null), true);
-  assert.equal(everySite({ hostPermissions: ['<all_urls>'] }), true);
-  assert.equal(everySite({ hostPermissions: ['*://*/*'] }), true);
-  assert.equal(everySite({ hostPermissions: ['https://*/*'] }), true);
-  assert.equal(everySite({ hostPermissions: ['https://mail.google.com/*'] }), false);
+  assert.equal(runsOnEverySite({ hostPermissions: ['<all_urls>'] }), true);
+  assert.equal(runsOnEverySite({ hostPermissions: ['*://*/*'] }), true);
+  assert.equal(runsOnEverySite({ hostPermissions: ['https://*/*'] }), true);
+  assert.equal(runsOnEverySite({ hostPermissions: ['https://mail.google.com/*'] }), false);
   const cols = columns([
     { id: 'a', name: 'Alpha notes', type: 'extension', enabled: true, permissions: [], hostPermissions: [] },
     { id: 'b', name: 'Zeta highlighter', type: 'extension', enabled: true, permissions: [], hostPermissions: ['<all_urls>'] },

@@ -14,7 +14,7 @@ extension Fixture {
             && AppearanceChoice.dark.appearance?.name == .darkAqua
         // a picture drawn for a view takes the view's look, contrast included, each of the four its own
         let combos = [(false, false), (true, false), (false, true), (true, true)]
-        let drawn = combos.map { AppearanceChoice.drawing(dark: $0.0, highContrast: $0.1) }
+        let drawn = combos.map { AppearanceChoice.appearanceName(dark: $0.0, highContrast: $0.1) }
         let drawnOK = drawn == [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]
         // and drawing in it gives text color for that look, whichever look is current around it
         func ink(_ name: NSAppearance.Name, around: NSAppearance.Name) -> CGFloat {

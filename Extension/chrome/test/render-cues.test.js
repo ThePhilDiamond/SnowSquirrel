@@ -151,15 +151,15 @@ test('home: the five tools with a line each, a chevron on the three that open mo
   for (const [k, w] of [['sleep-tab', Words.TOOL.sleepTab], ['sleep-others', Words.TOOL.sleepOthers], ['merge', Words.TOOL.merge], ['start', Words.TOOL.session], ['save-window', Words.TOOL.saveWindow]]) {
     assert.equal(t.text(t.key(k)), w.join(''), k);
   }
-  const chev = (k) => [...t.key(k).walk()].some((e) => t.has(e, 'lchev'));
-  assert.deepEqual(['sleep-tab', 'sleep-others', 'merge', 'start', 'save-window'].map(chev), [false, false, true, true, true]);
+  const hasChevron = (k) => [...t.key(k).walk()].some((e) => t.has(e, 'lchev'));
+  assert.deepEqual(['sleep-tab', 'sleep-others', 'merge', 'start', 'save-window'].map(hasChevron), [false, false, true, true, true]);
   assert.equal(t.key('dups'), undefined, 'the cards are on the Suggestions page');
 });
 
 test('the suggestions row counts every card once and names the recommended one; none, no row', () => {
   const t = tree(pair(), state());
   assert.equal(t.v.suggestions.count, 2, 'duplicates and the extensions card');
-  assert.equal(t.text(t.key('suggestions')), `2${Words.suggestions(2)}${Words.recommendedIs(t.v.duplicates.button)}`);
+  assert.equal(t.text(t.key('suggestions')), `2${Words.suggestions(2)}${Words.recommendedLabel(t.v.duplicates.button)}`);
   const calm = tree([tab({ active: true })], state({ extRecDismissed: true }));
   assert.equal(calm.v.suggestions.count, 0);
   assert.equal(calm.key('suggestions'), undefined);

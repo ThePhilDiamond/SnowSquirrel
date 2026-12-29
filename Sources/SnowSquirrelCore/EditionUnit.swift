@@ -260,6 +260,11 @@ public struct ManagedLine: Equatable, Identifiable {
     public var shown: String { ends.map { "\(line) until \(Fmt.time($0))" } ?? line }
 }
 
+/// A unit that only offers what another build adds, such as with a section in Settings, and joins nothing else, so it can be
+/// there while the rest of that build is off. The app otherwise behaves as with no unit (the card about the battery keeps its
+/// own "Stop showing battery cards").
+@_spi(SnowSquirrelEditions) public protocol OfferUnit: EditionUnit {}
+
 /// The units the app started with: none in the free build. Set once by the launcher, before the app starts, and by the
 /// selftest, which puts none back in the same check; read on the main thread by the watcher and the panel, and on the
 /// watcher's queue for `sampled`, `memoryRead`, `draft`, and `lists`. Nothing sets it while the watcher runs, so the two never meet.
@@ -269,6 +274,8 @@ public enum Units {
     @_spi(SnowSquirrelEditions) public static var all: [any EditionUnit] { started }
     /// How many units the app started with: none in the free build.
     public static var count: Int { started.count }
+    /// No unit but ones that only offer something (OfferUnit), as none at all.
+    public static var onlyOffer: Bool { started.allSatisfy { $0 is any OfferUnit } }
 
     /// Sets the units. Two units with one id would route each other's options, so the later is left out.
     @_spi(SnowSquirrelEditions) public static func start(_ units: [any EditionUnit]) {

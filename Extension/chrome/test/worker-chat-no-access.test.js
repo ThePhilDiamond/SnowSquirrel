@@ -4,7 +4,7 @@
 // Gmail's own Chat page is never one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boot, pager } from './worker-days-link.mjs';
+import { boot, pageSender } from './worker-days-link.mjs';
 
 test('without site access, opening Gmail settings from the card hides it after; with access, the Chat frame decides', async () => {
   const b = await boot({ sites: false });
@@ -36,7 +36,7 @@ test('without site access, opening Gmail settings from the card hides it after; 
 
   // access given: the second account's Chat frame says it is there, and the card is back for it alone
   b.setSites(true);
-  const page = pager(W);
+  const page = pageSender(W);
   page(a1, { type: 'chat' }, 4, 'https://chat.google.com/u/1/frame');
   await W.settle(200);
   assert.match((await ch.viewFor()).gmailChat.line, /^Gmail loads Chat even if you never open it/);

@@ -22,7 +22,7 @@ public enum Triage {
 
     /// Whether a card is to act on (stuck cards need a look too). `cooled`: it already runs cooler, so the heat it adds
     /// is being eased.
-    public static func toActOn(_ c: LiveCard, cooled: Bool) -> Bool {
+    public static func needsAction(_ c: LiveCard, cooled: Bool) -> Bool {
         c.needsLook || c.serious || c.safety || ((c.heatCause || c.draining) && !cooled) || (!c.trusted && saysAProblem(c.card))
     }
 
@@ -38,7 +38,7 @@ public enum Triage {
 
     /// Whether the card's own verdict says something is wrong, as the card was written (CardTemplate.Verdict): a fact
     /// it carries, not a guess from its words. A trusted card stays calm whatever it says, as Trust promises (see
-    /// `toActOn`); a card written without a verdict is judged by the other rules alone.
+    /// `needsAction`); a card written without a verdict is judged by the other rules alone.
     public static func saysAProblem(_ card: Card) -> Bool {
         guard let v = card.template?.verdict else { return false }
         // every verdict listed, with no default, so a new one has to say which it is
@@ -86,7 +86,7 @@ public enum Triage {
     /// card never moves while its note says what a press did, and nothing moves under the pointer; the panel is laid
     /// out afresh each time it opens. A card still moves up when it comes to need acting on.
     public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: Set<String> = [], heldLead: String? = nil) -> Plan {
-        func belongsOnTop(_ c: LiveCard) -> Bool { toActOn(c, cooled: cooled(c)) || held.contains(c.id) }
+        func belongsOnTop(_ c: LiveCard) -> Bool { needsAction(c, cooled: cooled(c)) || held.contains(c.id) }
         let act = cards.enumerated().filter { belongsOnTop($0.element) }
             .sorted { a, b in impact(a.element) == impact(b.element) ? a.offset < b.offset : impact(b.element) < impact(a.element) }.map(\.element)
         // once the card held at the top has gone, a held row stays a row (moving it would lose its note), and the top
@@ -101,7 +101,7 @@ public enum Triage {
             groups.append([c])
         }
         return Plan(lead: lead, rows: act.filter { $0.id != lead?.id }, expected: groups,
-                    toActOn: cards.filter { toActOn($0, cooled: cooled($0)) }.count)
+                    toActOn: cards.filter { needsAction($0, cooled: cooled($0)) }.count)
     }
 
     /// The bar back to the cards while a tool is open: the action at the top ("Do this first: Sleep 14 Chrome tabs"),
@@ -109,7 +109,7 @@ public enum Triage {
     /// recommends anything. Only cards still to act on count, not one held in its place after it was dealt with. Nil
     /// with nothing to act on, so the bar isn't shown.
     public static func bar(_ p: Plan, cooled: (LiveCard) -> Bool) -> String? {
-        let still = ([p.lead].compactMap { $0 } + p.rows).filter { toActOn($0, cooled: cooled($0)) }
+        let still = ([p.lead].compactMap { $0 } + p.rows).filter { needsAction($0, cooled: cooled($0)) }
         if let l = p.lead, still.contains(where: { $0.id == l.id }), let f = oneClick(l, cooled: cooled(l)) { return "Do this first: \(f.title)" }
         for c in still {
             if let f = c.card.recommended, !(f.kind == .cooler && cooled(c)) { return "To do: \(f.title)" }

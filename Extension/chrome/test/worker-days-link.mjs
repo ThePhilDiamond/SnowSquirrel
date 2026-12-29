@@ -36,5 +36,5 @@ export async function boot({ sites = true } = {}) {
 }
 
 // A message from a page in a tab, with Chrome's own sender: the tab as it is now, the frame, and the frame's address.
-export const pager = (W) => (tab, m, frameId = 0, url) => W.fire('runtime.onMessage', m,
+export const pageSender = (W) => (tab, m, frameId = 0, url) => W.fire('runtime.onMessage', m,
   { id: 'fakeextid', tab: { ...W.byId(tab.id) }, frameId, url: url ?? W.byId(tab.id).url }, () => {});

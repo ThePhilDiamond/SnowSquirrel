@@ -2,7 +2,7 @@
 // anything else in its parent folder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayText, savable, defaultWords, cleanWords, folderTitle, wordsOf, savedAgo, urlsIn, pagesIn, splitParent, mergeSteps, mergeChoices } from '../src/logic/windows.js';
+import { dayText, savable, defaultWords, cleanWords, folderTitle, wordsOf, savedAgo, urlsIn, pagesIn, splitFolderChildren, mergeSteps, mergeChoices } from '../src/logic/windows.js';
 
 const DAY = 86400000;
 const AT = new Date(2026, 10, 24, 15, 30).getTime();
@@ -48,7 +48,7 @@ test('Snow Squirrel\'s folders are told from anything else in its folder, newest
     { id: 'b', title: 'Newer · 1 tab · 20 November 2026', children: [{ id: 'b1', url: 'https://b/1' }, { id: 'b2', title: 'added', children: [{ id: 'b3', url: 'https://b/3' }] }] },
     { id: 'y', title: 'A folder the person made', children: [] },
   ];
-  const { saved, others } = splitParent(children, [{ id: 'a', savedAt: AT - 20 * DAY }, { id: 'b', savedAt: AT - 4 * DAY }], AT);
+  const { saved, others } = splitFolderChildren(children, [{ id: 'a', savedAt: AT - 20 * DAY }, { id: 'b', savedAt: AT - 4 * DAY }], AT);
   assert.deepEqual(saved.map((f) => [f.id, f.words, f.n, f.ago]), [['b', 'Newer', 2, '4 days ago'], ['a', 'Older', 2, '2 weeks ago']]);
   assert.deepEqual(others.map((o) => o.id), ['x', 'y']);
   assert.deepEqual(urlsIn(children[2]), ['https://b/1', 'https://b/3']);
@@ -59,9 +59,9 @@ test('Snow Squirrel\'s folders are told from anything else in its folder, newest
 // ---------- Merge ----------
 
 test('Merge moves pinned tabs first, each group whole, and each run of tabs between groups, in tab-bar order', () => {
-  const t = (id, index, p = {}) => ({ id, index, pinned: false, groupId: -1, ...p });
+  const fakeTab = (id, index, p = {}) => ({ id, index, pinned: false, groupId: -1, ...p });
   // given out of order, to show the steps follow the tab bar, not the list
-  const tabs = [t(6, 5), t(1, 0, { pinned: true }), t(3, 2, { groupId: 9 }), t(2, 1), t(4, 3, { groupId: 9 }), t(5, 4), t(7, 6, { groupId: 4 })];
+  const tabs = [fakeTab(6, 5), fakeTab(1, 0, { pinned: true }), fakeTab(3, 2, { groupId: 9 }), fakeTab(2, 1), fakeTab(4, 3, { groupId: 9 }), fakeTab(5, 4), fakeTab(7, 6, { groupId: 4 })];
   assert.deepEqual(mergeSteps(tabs), {
     pinned: [1],
     units: [{ group: null, ids: [2] }, { group: 9, ids: [3, 4] }, { group: null, ids: [5, 6] }, { group: 4, ids: [7] }],

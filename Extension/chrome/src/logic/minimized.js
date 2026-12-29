@@ -58,7 +58,7 @@ export function restorePlan(windows, frontAsleep) {
   for (const w of windows) {
     const f = w.front;
     if (w.state === 'minimized' || !f) continue;
-    const what = onRestore(records, f.id);
+    const what = restoreAction(records, f.id);
     if (what) { delete records[f.id]; changed = true; }
     if (f.status === 'unloaded' || f.discarded) wake.push({ id: f.id, what: what || 'check' });
   }
@@ -68,7 +68,7 @@ export function restorePlan(windows, frontAsleep) {
 // What to do for a window's front tab when the window comes back: 'reload' at once (the worker slept it in place, so
 // Chrome won't reload it), 'check' after RESTORE_CHECK_MS (slept the older way: Chrome should reload it itself), or
 // null (the worker didn't sleep it as a minimized window's front tab).
-export function onRestore(frontAsleep, tabId) {
+export function restoreAction(frontAsleep, tabId) {
   const f = frontAsleep?.[tabId];
   if (!f) return null;
   return f.inPlace ? 'reload' : 'check';

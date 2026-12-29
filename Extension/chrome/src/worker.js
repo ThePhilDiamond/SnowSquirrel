@@ -14,14 +14,14 @@ import { rematch, keepRecord, windowOrdinals } from './logic/keep.js';
 import { restPlan, shouldWake, columns, move, withOpenTabs } from './logic/extensions.js';
 import { migrationPlan, suspenders, suspendedAt } from './logic/migrate.js';
 import { heldCounts, siteOf, siteRuleFor, heldReasons, risk } from './logic/reasons.js';
-import { savable, defaultWords, cleanWords, folderTitle, dayText, splitParent, urlsIn, pagesIn, mergeSteps, mergeChoices, windowName, samePage, SAVED_CLOSE_MS, SAVED_LATE_MS } from './logic/windows.js';
+import { savable, defaultWords, cleanWords, folderTitle, dayText, splitFolderChildren, urlsIn, pagesIn, mergeSteps, mergeChoices, windowName, samePage, SAVED_CLOSE_MS, SAVED_LATE_MS } from './logic/windows.js';
 import { report, sameReport, reportDue, REPORT_EVERY_MS } from './logic/protocol.js';
 import { buildView, buildStart, contextFrom, asleepCount } from './logic/view.js';
 import { toFold, midnightOf } from './logic/groups.js';
 import { reloadable, chatTabs, chatHeld, chatSettingsUrl, isGmail, originOf, hostOf, CHAT, CHAT_SETTINGS_URL } from './logic/days.js';
 import { LinkClient } from './link-client.js';
 import * as sites from './sites.js';
-import { log, oops, testBuild, trimLog } from './log.js';
+import { log, logError, testBuild, trimLog } from './log.js';
 import { host, explainCheck, checkSentence, ago } from './logic/explain.js';
 import { SLEEP_MARK, withRealTitle, markInPage, unmarkInPage } from './logic/mark.js';
 import { noteWindows, restorePlan, RESTORE_CHECK_MS } from './logic/minimized.js';
@@ -58,7 +58,7 @@ function isMinimized(windowId) {
   return chrome.windows.get(windowId).then((w) => w.state === 'minimized', () => false);
 }
 
-function planCtx(s, ctx, now) {
+function planContext(s, ctx, now) {
   return { ...ctx, autoMode: s.auto?.mode || 'off', autoAllowed: autoAllowed(s.link, now) };
 }
 
@@ -82,7 +82,7 @@ async function sleepTab(tabId, { force = false, shown = '' } = {}) {
   if (!force && t.audible) return { why: 'it started playing sound', t };
   marking.add(tabId);
   try {
-    await titleMark(tabId, true, shown || t.title);
+    await setSleepMark(tabId, true, shown || t.title);
     // Marking can take up to a second on a busy page, and Chrome unloads even the tab in front, so the checks above
     // are made again; a tab that stays awake gets its own title back.
     const now = await tabNow(tabId).catch(() => null);
@@ -90,7 +90,7 @@ async function sleepTab(tabId, { force = false, shown = '' } = {}) {
     const why = !now ? 'it closed meanwhile' : now.discarded ? 'it was already asleep' : onScreen ? 'it came to the front'
       : (!force && now.audible) ? 'it started playing sound' : null;
     if (why) {
-      if (now && !now.discarded) await titleMark(tabId, false);
+      if (now && !now.discarded) await setSleepMark(tabId, false);
       return { why, t };
     }
     unloading.add(tabId);
@@ -103,7 +103,7 @@ async function sleepTab(tabId, { force = false, shown = '' } = {}) {
       return { id: d.id, t };
     }
     // still awake, so its title goes back to the page's own
-    await titleMark(tabId, false);
+    await setSleepMark(tabId, false);
     return { why: 'Chrome refused', t };
   } finally {
     marking.delete(tabId);
@@ -118,7 +118,7 @@ const marking = new Set();
 async function unmarkAwake() {
   const awake = await chrome.tabs.query({ discarded: false });
   for (const t of awake) {
-    if (t.title?.includes(SLEEP_MARK) && !marking.has(t.id)) await titleMark(t.id, false);
+    if (t.title?.includes(SLEEP_MARK) && !marking.has(t.id)) await setSleepMark(t.id, false);
   }
 }
 
@@ -127,7 +127,7 @@ async function unmarkAwake() {
 // change (Chrome's own pages, the Web Store), the tab sleeps unmarked. A page that doesn't answer within a second
 // sleeps unmarked too, so a stuck page never holds up sleeping.
 // `shown` is the title Chrome shows now, for a page with no title of its own.
-async function titleMark(tabId, on, shown = '') {
+async function setSleepMark(tabId, on, shown = '') {
   const run = chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: on ? markInPage : unmarkInPage, args: on ? [SLEEP_MARK, shown] : [SLEEP_MARK] })
     .then((r) => r?.[0]?.result === true).catch(() => false);
   return Promise.race([run, new Promise((res) => setTimeout(() => res(false), 1000))]);
@@ -156,7 +156,7 @@ let sweepTimer = null;
 function sweepSoon(ms) {
   clearTimeout(sweepTimer);
   // setTimeout covers the usual case while the worker is awake; the alarm covers a worker that stopped meanwhile.
-  sweepTimer = setTimeout(() => sweep().catch(oops), Math.max(0, ms));
+  sweepTimer = setTimeout(() => sweep().catch(logError), Math.max(0, ms));
   chrome.alarms.create('sweep', { when: Date.now() + Math.max(ms, 30000) });
 }
 
@@ -166,7 +166,7 @@ let lastCheck = '';
 async function sweep() {
   await windowsChanged();
   const { tabs, s, now, ctx } = await gather();
-  const pc = planCtx(s, ctx, now);
+  const pc = planContext(s, ctx, now);
   if (testBuild) {
     const sentence = checkSentence(explainCheck(tabs, pc), pc);
     if (sentence !== lastCheck) { lastCheck = sentence; log('check', sentence); }
@@ -174,14 +174,14 @@ async function sweep() {
   // While Chrome is offline a sleeping tab couldn't reload, so nothing sleeps on its own (Settings, Offline).
   const held = s.offlineHold !== false && self.navigator.onLine === false;
   const ids = held ? [] : planSleep(tabs, pc);
-  if (ids.length) await sleepMany(ids, { why: (t) => sleepWhy(pc, t, now) });
+  if (ids.length) await sleepMany(ids, { why: (t) => sleepReason(pc, t, now) });
   const due = nextDueAt(tabs, pc);
   if (due != null) sweepSoon(due - Date.now() + 500);
   await refreshBadge();
   await maybeReport();
 }
 
-function sleepWhy(pc, t, now) {
+function sleepReason(pc, t, now) {
   const used = `last used ${ago(lastUsed(t, pc.use), now)}`;
   if (pc.sessionIds) return `outside the session, ${used}`;
   if (pc.level === 'auto') return `Auto with memory ${pc.autoMode}, ${used}`;
@@ -381,14 +381,14 @@ async function openChatSettings({ create = true } = {}) {
   if (!opened) return { ok: false, count: 0, done: W.DONE.failed };
   await chrome.windows.update(opened.windowId, { focused: true }).catch(() => {});
   await store.save({ chatOpened: true });
-  maybeReport().catch(oops);
+  maybeReport().catch(logError);
   return { ok: true, count: 0, done: W.DONE.chatOpened };
 }
 
 // Why extensions may not pause now, or '' when they may: only with Pause extensions on (the person's own setting),
 // and for memory only while Auto says memory is short, since the pause ends when Auto goes back to off; started with
 // Auto already off, nothing would end it.
-const restRefused = (st, reason) => {
+const restRefusal = (st, reason) => {
   if (!st.restEnabled) return W.PAUSE_OFF;
   if (reason === 'memory' && (st.auto?.mode || 'off') === 'off') return W.PAUSE_NOT_NEEDED;
   // a session ended before its pause was recorded: nothing would end the pause
@@ -417,13 +417,13 @@ const takingTurns = (fn) => {
 // extensions, so one that is slow never holds a wake.
 async function restExtensions(reason) {
   const r = await takingTurns(() => restNow(reason));
-  maybeReport().catch(oops);
+  maybeReport().catch(logError);
   return r;
 }
 
 async function restNow(reason) {
   const s = await store.load();
-  const refused = restRefused(s, reason);
+  const refused = restRefusal(s, reason);
   if (refused) return { ok: false, count: 0, done: refused };
   if (!(await hasManagement())) return { ok: false, count: 0, done: W.DONE.restNeedsYes };
   const [exts, tabs] = await Promise.all([chrome.management.getAll(), tabsNow({})]);
@@ -434,7 +434,7 @@ async function restNow(reason) {
   let spared = [];
   let late = '';
   await store.change((st) => {
-    late = restRefused(st, reason);
+    late = restRefusal(st, reason);
     if (late) return null;
     ids = restPlan(exts, st.safeList, chrome.runtime.id, open);
     spared = restPlan(exts, st.safeList, chrome.runtime.id).filter((id) => !ids.includes(id));
@@ -459,8 +459,8 @@ async function restNow(reason) {
   log('rest', `Turned off ${W.plural(rested.length, 'extension')} (${reason === 'session' ? 'a session' : 'memory'})${names.length ? `: ${names.join(', ')}` : ''}${skipped ? `; ${skipped} stayed on, as the pause ended or a setting changed meanwhile` : ''}${refusedBy ? `; Chrome kept ${refusedBy} on` : ''}`);
   // the pause ended meanwhile: the ones turned off come back on with the wake that follows, so the answer says so
   const after = await store.load();
-  const ended = restRefused(after, reason) || (restLive(after, reason) ? '' : W.DONE.ended);
-  if (ended && reason === 'memory') return { ok: false, count: 0, done: restRefused(after, reason) || W.PAUSE_NOT_NEEDED };
+  const ended = restRefusal(after, reason) || (restLive(after, reason) ? '' : W.DONE.ended);
+  if (ended && reason === 'memory') return { ok: false, count: 0, done: restRefusal(after, reason) || W.PAUSE_NOT_NEEDED };
   return { ok: true, count: rested.length, done: W.DONE.rested(rested.length) };
 }
 
@@ -468,7 +468,7 @@ async function restNow(reason) {
 // leaves the person's extensions off.
 async function wakeExtensionsIfDone() {
   await takingTurns(wakeNow);
-  maybeReport().catch(oops);
+  maybeReport().catch(logError);
 }
 
 async function wakeNow() {
@@ -502,7 +502,7 @@ const link = new LinkClient({
   connect: (name) => chrome.runtime.connectNative(name),
   lastError: () => chrome.runtime.lastError?.message,
   helloInfo: () => ({ version: VERSION, level: cachedLevel }),
-  onStatus: (status, app) => onLinkStatus(status, app).catch(oops),
+  onStatus: (status, app) => onLinkStatus(status, app).catch(logError),
   onState: (state) => onLinkState(state),
   onRequest: (req) => onLinkRequest(req),
 });
@@ -584,14 +584,14 @@ async function answerLinkRequest({ action }) {
       // offline, with the hold on (Settings, Offline), nothing sleeps on Snow Squirrel's asking either: a sleeping tab could
       // not reload until Chrome is back online
       if (offlineHeld(s)) return { ok: false, count: 0, done: W.DONE.offlineHeld };
-      const slept = await sleepMany(planSleepHidden(tabs, planCtx(s, ctx, now)), { why: () => "Snow Squirrel's card asked to sleep tabs you are not looking at" });
+      const slept = await sleepMany(planSleepHidden(tabs, planContext(s, ctx, now)), { why: () => "Snow Squirrel's card asked to sleep tabs you are not looking at" });
       await refreshBadge();
       return { ok: true, count: slept.length, done: W.DONE.sleptMany(slept.length) };
     }
     case 'closeDuplicates': {
       const r = await closeDuplicates();
       // Chrome closed none of them: Snow Squirrel says it didn't work, and keeps the option (its done-then-next journey)
-      return { ok: !(r.tried && !r.n), count: r.n, done: dupsSaid(r) };
+      return { ok: !(r.tried && !r.n), count: r.n, done: duplicatesMessage(r) };
     }
     case 'hideUnusedGroups':
       if (offlineHeld(s)) return { ok: false, count: 0, done: W.DONE.offlineHeld };
@@ -674,16 +674,16 @@ async function closeDuplicates() {
   const stillOpen = new Set((await Promise.all(ids.map((id) => tabNow(id).then(() => id, () => null)))).filter((id) => id != null));
   const closed = groups.map((g) => ({ title: g.title || 'Untitled tab', n: g.closeIds.filter((id) => !stillOpen.has(id)).length })).filter((g) => g.n > 0);
   const n = closed.reduce((a, g) => a + g.n, 0);
-  // What closed, with when, for the popup (src/logic/view.js, dupsResult): shown for a few seconds, then the card goes.
+  // What closed, with when, for the popup (src/logic/view.js, duplicatesResult): shown for a few seconds, then the card goes.
   // A failure (none closed) is a line on the duplicates card, which keeps its button. Replaced by the next close.
   await store.save({ closedDups: n ? { at: Date.now(), groups: closed } : { at: Date.now(), failed: true } });
   log('closed', n ? `Closed ${n} duplicate tabs` : `Chrome closed none of ${ids.length} duplicate tabs`);
   return { n, tried: ids.length };
 }
-const dupsSaid = (r) => (r.tried && !r.n ? W.DONE.dupsFailed : r.n < r.tried ? W.DONE.closedSomeDuplicates(r.n, r.tried - r.n) : W.DONE.closedDuplicates(r.n));
+const duplicatesMessage = (r) => (r.tried && !r.n ? W.DONE.dupsFailed : r.n < r.tried ? W.DONE.closedSomeDuplicates(r.n, r.tried - r.n) : W.DONE.closedDuplicates(r.n));
 
 function scheduleReconnect(ms) {
-  setTimeout(() => connectLink().catch(oops), ms);
+  setTimeout(() => connectLink().catch(logError), ms);
 }
 
 // The host isn't there on Windows or Linux, or before Snow Squirrel sets up the link, so a missing host is tried again
@@ -713,7 +713,7 @@ async function maybeReport(force = false) {
     extensionsResting: s.rest.ids.length,
     level: s.level,
     // what "Sleep tabs you aren't looking at" would sleep now, so Snow Squirrel's card can say how many, never how much
-    toSleep: planSleepHidden(tabs, planCtx(s, ctx, now)).length,
+    toSleep: planSleepHidden(tabs, planContext(s, ctx, now)).length,
     // the reload card's tabs and the Chat card's Gmail tabs, so Snow Squirrel's card offers the same (logic/days.js)
     toReload: reloadable(tabs, s, ctx, sites).length,
     chatTabs: chatTabs(tabs, s, sites).length,
@@ -726,7 +726,7 @@ async function maybeReport(force = false) {
   // On change, at most every 10 seconds (protocol, "report").
   if (!force && !reportDue(s.lastReportAt, now)) {
     clearTimeout(reportTimer);
-    reportTimer = setTimeout(() => maybeReport().catch(oops), REPORT_EVERY_MS - (now - s.lastReportAt));
+    reportTimer = setTimeout(() => maybeReport().catch(logError), REPORT_EVERY_MS - (now - s.lastReportAt));
     return;
   }
   if (link.send(r)) await store.save({ lastReport: r, lastReportAt: now });
@@ -738,7 +738,7 @@ async function maybeReport(force = false) {
 // missing "run" mark means tab IDs may all have changed: find kept tabs again, end a session that belonged to
 // the last run, and bring back any extensions left resting.
 let runChecked = null;
-function newBrowserRun() {
+function checkBrowserRunOnce() {
   // The worker's start and Chrome's onStartup can both call this; one check per worker is enough.
   runChecked ||= checkBrowserRun();
   return runChecked;
@@ -809,7 +809,7 @@ async function windowsView(tabs, s, now) {
   if (granted) {
     const parent = await windowsParent(s, false);
     const [tree] = parent ? await chrome.bookmarks.getSubTree(parent).catch(() => []) : [];
-    if (tree) ({ saved, others } = splitParent(tree.children, s.savedWindows || [], now));
+    if (tree) ({ saved, others } = splitFolderChildren(tree.children, s.savedWindows || [], now));
   }
   return { tabsHere: urls.length, defaultWords: defaultWords(urls), day: dayText(now), granted, risky, saved, others };
 }
@@ -822,14 +822,14 @@ const saving = new Set();
 // SAVED_CLOSE_MS, so the dialog can show it saved first. When it's the only window, a new one opens first, so Chrome
 // stays open. Answers { said, saved, name }: saved only once the folder holds every page, and name is the folder's.
 async function saveWindow(m) {
-  const no = (said) => ({ said, saved: false });
-  if (!(await hasBookmarks())) return no(W.WINDOWS_ASKS);
+  const notSavedAnswer = (said) => ({ said, saved: false });
+  if (!(await hasBookmarks())) return notSavedAnswer(W.WINDOWS_ASKS);
   await resumed;   // a window a stopped worker left waiting to close is held again first
   const s = await store.load();
   const now = Date.now();
   const win = await windowToSave();
-  if (!win) return no(W.WINDOWS_NOTHING);
-  if (saving.has(win.id)) return no(W.WINDOWS_SAVING_ALREADY);
+  if (!win) return notSavedAnswer(W.WINDOWS_NOTHING);
+  if (saving.has(win.id)) return notSavedAnswer(W.WINDOWS_SAVING_ALREADY);
   saving.add(win.id);
   let closing = false;
   try {
@@ -848,7 +848,7 @@ async function saveWindow(m) {
 // Session storage clears when Chrome quits or the extension reloads, as window and tab IDs end then.
 async function closeSoon(id, folder) {
   const due = Date.now() + SAVED_CLOSE_MS;
-  await store.change((st) => ({ closingWindows: [...st.closingWindows, { windowId: id, due, folder }] })).catch(oops);
+  await store.change((st) => ({ closingWindows: [...st.closingWindows, { windowId: id, due, folder }] })).catch(logError);
   chrome.alarms.create('close-saved', { delayInMinutes: 0.5 });
   setTimeout(() => finishClose(id, folder), SAVED_CLOSE_MS);
 }
@@ -859,9 +859,9 @@ let closes = Promise.resolve();
 const forgetClose = (id) => store.change((st) => ({ closingWindows: st.closingWindows.filter((c) => c.windowId !== id) }));
 function finishClose(id, folder, late = false) {
   closes = closes
-    .then(() => forgetClose(id).catch(oops))
+    .then(() => forgetClose(id).catch(logError))
     .then(() => closeSaved(id, folder, late))
-    .catch(oops)
+    .catch(logError)
     .finally(() => saving.delete(id));
 }
 
@@ -883,12 +883,12 @@ async function resumeCloses() {
 
 // Writes the window's folder; the caller closes the window once the person has seen it saved.
 async function saveNow(win, m, s, now) {
-  const no = (said) => ({ said, saved: false });
+  const notSavedAnswer = (said) => ({ said, saved: false });
   const pages = win.tabs.map((t) => ({ url: t.url || t.pendingUrl, title: t.title })).filter((p) => savable(p.url));
-  if (!pages.length) return no(W.WINDOWS_NOTHING);
+  if (!pages.length) return notSavedAnswer(W.WINDOWS_NOTHING);
   const ctx = contextFrom(s, await tabsNow({}), win.id, now);
   const risky = win.tabs.filter((t) => risk(heldReasons(t, { ...ctx, sessionIds: null })));
-  if (risky.length && !m.anyway) return no(W.windowsRisky(risky.map((t) => t.title || host(t.url))));
+  if (risky.length && !m.anyway) return notSavedAnswer(W.windowsRisky(risky.map((t) => t.title || host(t.url))));
   const words = cleanWords(m.words) || defaultWords(pages.map((p) => p.url));
   const parent = await windowsParent(s, true);
   const folder = await chrome.bookmarks.create({ parentId: parent, index: 0, title: folderTitle(words, pages.length, now) });
@@ -896,7 +896,7 @@ async function saveNow(win, m, s, now) {
   const inFolder = await chrome.bookmarks.getChildren(folder.id).catch(() => []);
   if (inFolder.length !== pages.length) {
     log('windows', `Saved ${inFolder.length} of ${pages.length} tabs, so the window stays open`);
-    return no(W.WINDOWS_FAILED);
+    return notSavedAnswer(W.WINDOWS_FAILED);
   }
   await store.change((st) => ({ savedWindows: [...(st.savedWindows || []), { id: folder.id, savedAt: now }] }));
   log('windows', `Saved a window of ${pages.length} tabs as a bookmark folder`);
@@ -922,7 +922,7 @@ async function closeSaved(id, saved, late = false) {
   const tabs = await tabsNow({ windowId: id }).catch(() => null);
   if (!tabs) return stay('Could not read the saved window\'s tabs, so it stays open', W.WINDOWS_STAYED_UNREAD);
   if (late && !(await untouched(id, tabs, saved))) return log('windows', 'The saved window was used since, so it stays open');
-  const extra = notSaved(tabs, saved.urls);
+  const extra = unsavedPages(tabs, saved.urls);
   let added = 0;
   for (const p of extra) {
     if (!(await chrome.bookmarks.create({ parentId: saved.id, title: p.title, url: p.url }).catch(() => null))) break;
@@ -942,7 +942,7 @@ async function closeSaved(id, saved, late = false) {
 // The pages in the window its folder doesn't hold, one saved address for each tab. Exact addresses are matched first;
 // then a page redirected since to the same address over https, with or without www, counts as held, since the saved
 // address leads there. Any other change of address is added: it may be another page, and the saved one is kept.
-function notSaved(tabs, urls) {
+function unsavedPages(tabs, urls) {
   const left = [...urls];
   let open = tabs.sort((a, b) => a.index - b.index)
     .map((t) => ({ url: t.url || t.pendingUrl, title: t.title }))
@@ -998,7 +998,7 @@ async function reopenNow(id) {
     else opened.push({ t, p });
   }
   await Promise.all(opened.map(async ({ t, p }) => {
-    await loaded(t.id, 15000);
+    await waitForLoad(t.id, 15000);
     const now = await tabNow(t.id).catch(() => null);
     if (!now?.url) return;
     const r = await sleepTab(t.id, { force: true, shown: p.title });
@@ -1033,7 +1033,7 @@ async function tidyWindows() {
   const parent = await windowsParent(s, false);
   const [tree] = parent ? await chrome.bookmarks.getSubTree(parent).catch(() => []) : [];
   if (!tree) return W.windowsTidied(0);
-  const { others } = splitParent(tree.children, s.savedWindows || [], Date.now());
+  const { others } = splitFolderChildren(tree.children, s.savedWindows || [], Date.now());
   const other = await otherBookmarksId();
   for (const o of others) await chrome.bookmarks.move(o.id, { parentId: other }).catch(() => {});
   log('windows', `Moved ${others.length} bookmarks out of the saved windows folder`);
@@ -1084,7 +1084,7 @@ async function toolSleepTab() {
     await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     return { said: W.DONE.failed };
   }
-  return offerUndo(W.sleptTab(tab.title), { kind: 'wake', tabIds: [id], front: id });
+  return offerUndo(W.sleptTabLine(tab.title), { kind: 'wake', tabIds: [id], front: id });
 }
 
 // Sleep others: every other tab in this window that could sleep on its own, keeping their protections, as the
@@ -1096,19 +1096,19 @@ async function toolSleepOthers() {
   const win = await frontWindow();
   if (!win) return { said: W.DONE.failed };
   const frontId = win.tabs?.find((t) => t.active)?.id;
-  const inWindow = (all) => all.filter((t) => t.windowId === win.id && t.id !== frontId);
-  const pc = planCtx(s, ctx, now);
-  const ids = planSleepHidden(inWindow(tabs), pc);
+  const othersInWindow = (all) => all.filter((t) => t.windowId === win.id && t.id !== frontId);
+  const pc = planContext(s, ctx, now);
+  const ids = planSleepHidden(othersInWindow(tabs), pc);
   const slept = ids.length ? await sleepMany(ids, { why: () => "the popup's Sleep others" }) : [];
   await refreshBadge();
   if (!slept.length) {
     // read again: a second press finds them asleep (and says why); tabs that could still sleep mean Chrome refused
     const fresh = await gather();
-    const fc = planCtx(fresh.s, fresh.ctx, fresh.now);
-    const others = inWindow(fresh.tabs);
+    const fc = planContext(fresh.s, fresh.ctx, fresh.now);
+    const others = othersInWindow(fresh.tabs);
     return { said: planSleepHidden(others, fc).length ? W.DONE.failed : W.noneToSleep(whyAwake(others, fc)) };
   }
-  return offerUndo(W.sleptOthers(slept.length), { kind: 'wake', tabIds: slept });
+  return offerUndo(W.sleptOthersLine(slept.length), { kind: 'wake', tabIds: slept });
 }
 
 // Merge: another window's tabs go after this window's tabs, in their own order, pinned tabs with this window's
@@ -1150,7 +1150,7 @@ async function toolMerge(fromId) {
   log('windows', `Merged ${n} of ${tabs.length} tabs from another window into this one`);
   if (!n) return { said: W.DONE.failed };
   const bounds = { left: from.left, top: from.top, width: from.width, height: from.height };
-  return offerUndo(W.merged(n, name), { kind: 'unmerge', moved, bounds });
+  return offerUndo(W.mergedLine(n, name), { kind: 'unmerge', moved, bounds });
 }
 
 // Undo: wake tabs a tool put to sleep (bringing back the one that was in front), or move merged tabs back to a window
@@ -1160,7 +1160,7 @@ async function toolUndo(token) {
   const s = await store.load();
   const u = s.undo;
   if (!u || u.token !== token || Date.now() - u.at > UNDO_MS) return { said: W.UNDO_EXPIRED };
-  const used = () => store.change((st) => (st.undo?.token === token ? { undo: null } : null));
+  const clearUndo = () => store.change((st) => (st.undo?.token === token ? { undo: null } : null));
   if (u.kind === 'wake') {
     // offline, Undo stays offered for another minute, as the popup shows it again
     if (offlineHeld(s)) {
@@ -1168,7 +1168,7 @@ async function toolUndo(token) {
       return { said: W.DONE.offlineNoReload, undo: token };
     }
     const here = (await Promise.all((u.tabIds || []).map((id) => tabNow(id).catch(() => null)))).filter(Boolean);
-    await used();
+    await clearUndo();
     if (!here.length) return { said: W.UNDO_GONE };
     const now = Date.now();
     await store.change((st) => {
@@ -1184,10 +1184,10 @@ async function toolUndo(token) {
     if (u.front != null && here.some((t) => t.id === u.front)) await chrome.tabs.update(u.front, { active: true }).catch(() => {});
     await refreshBadge();
     log('you', `Undo: woke ${here.length} tabs`);
-    return { said: W.woke(here.length) };
+    return { said: W.wokeLine(here.length) };
   }
   if (u.kind === 'unmerge') {
-    await used();
+    await clearUndo();
     const moved = u.moved || { pinned: [], units: [] };
     const all = [...moved.pinned, ...moved.units.flatMap((x) => x.ids)];
     const tabs = (await Promise.all(all.map((id) => tabNow(id).catch(() => null)))).filter(Boolean);
@@ -1219,7 +1219,7 @@ async function toolUndo(token) {
     if (!there) { await chrome.windows.remove(win.id).catch(() => {}); return { said: W.DONE.failed }; }
     if (placeholder != null) await chrome.tabs.remove(placeholder).catch(() => {});
     log('windows', `Undo: moved ${there} merged tabs back to a window of their own`);
-    return { said: W.unmerged(there) };
+    return { said: W.unmergedLine(there) };
   }
   return { said: W.DONE.failed };
 }
@@ -1286,7 +1286,7 @@ async function act(m) {
       return W.DONE.closed(tab.title);
     }
     case 'closeDuplicates':
-      return dupsSaid(await closeDuplicates());
+      return duplicatesMessage(await closeDuplicates());
     case 'closedDupsSeen':
       await store.save({ closedDups: null });
       return '';
@@ -1375,7 +1375,7 @@ async function act(m) {
             await store.change((st) => ({ rest: { ...st.rest, ids: [...new Set([...st.rest.ids, m.id])] } }));
           }
         });
-        maybeReport().catch(oops);
+        maybeReport().catch(logError);
       }
       return '';
     }
@@ -1392,7 +1392,7 @@ async function act(m) {
       return '';
     case 'migrate':
       // Minutes for many tabs, so it runs on after this answer; the popup follows it through storage.
-      runMigration().catch(oops);
+      runMigration().catch(logError);
       return '';
     case 'migrateLater':
       await store.change(() => ({ migrateLater: true }));
@@ -1462,7 +1462,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       const chat = { ...s.chatTabs };
       if (!(Number(chat[tabId]) >= at)) delete chat[tabId];
       return { loadedAt: { ...s.loadedAt, [tabId]: { at, origin } }, chatTabs: chat };
-    }).then(() => maybeReport()).catch(oops);
+    }).then(() => maybeReport()).catch(logError);
     return false;
   }
   if (!ownPage && sender.tab && sender.id === chrome.runtime.id && m?.type === 'chat' && sender.frameId !== 0
@@ -1470,7 +1470,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     const tabId = sender.tab.id;
     // when it said so, the latest: a page that starts after it is a new one, whose Chat says so again
     const at = Date.now();
-    store.change((s) => (Number(s.chatTabs?.[tabId]) >= at ? null : { chatTabs: { ...s.chatTabs, [tabId]: at } })).then(() => maybeReport()).catch(oops);
+    store.change((s) => (Number(s.chatTabs?.[tabId]) >= at ? null : { chatTabs: { ...s.chatTabs, [tabId]: at } })).then(() => maybeReport()).catch(logError);
     return false;
   }
   // From web pages: only the two content scripts' yes-or-no reports, keyed by the sender's own tab and frame.
@@ -1496,7 +1496,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       else delete frames[frame];
       if (Object.keys(frames).length) byTab[tabId] = frames; else delete byTab[tabId];
       return { [key]: byTab };
-    }).then(() => maybeReport()).catch(oops);
+    }).then(() => maybeReport()).catch(logError);
     return false;
   }
   if (!ownPage) return false;
@@ -1545,15 +1545,15 @@ async function migrateView(tabs, s, managementGranted) {
 
 // Resolves when the tab has finished loading, is closed, or after the time given. A tab that finished before the
 // listeners were on (Reopen opens every tab first, then waits) resolves at once rather than at the time limit.
-function loaded(tabId, ms) {
+function waitForLoad(tabId, ms) {
   return new Promise((done) => {
     let over = false;
-    const finish = () => { if (over) return; over = true; clearTimeout(timer); chrome.tabs.onUpdated.removeListener(upd); chrome.tabs.onRemoved.removeListener(rem); done(); };
-    const upd = (id, change) => { if (id === tabId && change.status === 'complete') finish(); };
-    const rem = (id) => { if (id === tabId) finish(); };
+    const finish = () => { if (over) return; over = true; clearTimeout(timer); chrome.tabs.onUpdated.removeListener(onUpdated); chrome.tabs.onRemoved.removeListener(onRemoved); done(); };
+    const onUpdated = (id, change) => { if (id === tabId && change.status === 'complete') finish(); };
+    const onRemoved = (id) => { if (id === tabId) finish(); };
     const timer = setTimeout(finish, ms);
-    chrome.tabs.onUpdated.addListener(upd);
-    chrome.tabs.onRemoved.addListener(rem);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
     tabNow(tabId).then((t) => { if (t.status === 'complete' && t.url) finish(); }, finish);
   });
 }
@@ -1580,7 +1580,7 @@ async function runMigration() {
       // counted as moved, and it's remembered so the next move doesn't download the file again
       let stayed = false;
       if (ok) {
-        await loaded(p.tabId, 15000);
+        await waitForLoad(p.tabId, 15000);
         const now = await tabNow(p.tabId).catch(() => null);
         stayed = Boolean(now && suspendedAt(now.url || now.pendingUrl, chrome.runtime.id));
         // a page of this extension's own takes it over, holding its title and address, so the suspender can go
@@ -1636,7 +1636,7 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
     if (glanced != null) await sleepGlanced(glanced);
     sweepSoon(s.leaveDelayMs + 250);
     await refreshBadge();
-  }).catch(oops);
+  }).catch(logError);
 });
 
 // Puts a glanced-at tab straight back to sleep, unless something now holds it awake (a call, typing, sound, kept), or
@@ -1660,7 +1660,7 @@ chrome.tabs.onCreated.addListener((tab) => {
     // Opening a tab counts as using it, so one opened in the background isn't taken for long idle and put to
     // sleep while it is still loading.
     use: s.use[tab.id] ? s.use : { ...s.use, [tab.id]: { last: null, left: now, switches: [] } },
-  })).catch(oops);
+  })).catch(logError);
 });
 
 chrome.tabs.onRemoved.addListener((tabId, info) => {
@@ -1675,7 +1675,7 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
       // restart. A kept tab closed on its own was closed on purpose.
       kept: info.isWindowClosing ? s.kept : s.kept.filter((r) => r.tabId !== tabId),
     };
-  }).then(() => refreshBadge()).then(() => maybeReport()).catch(oops);
+  }).then(() => refreshBadge()).then(() => maybeReport()).catch(logError);
 });
 
 // Chrome can swap a tab for a new one with a new ID (when it unloads or prerenders a page). Everything
@@ -1703,7 +1703,7 @@ chrome.tabs.onReplaced.addListener((addedId, removedId) => {
       wokenUntil: replaceId(s.wokenUntil, removedId, addedId),
       undo: s.undo ? undoSwap(s.undo, swap) : null,
     };
-  }).catch(oops);
+  }).catch(logError);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
@@ -1743,25 +1743,25 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
         if (s.asleep.includes(tabId) && !waking.has(tabId) && !s.frontAsleep?.[tabId]) patch.woke = { ...(s.woke || {}), [tabId]: Date.now() };
       }
       return patch;
-    }).then(() => refreshBadge()).then(() => maybeReport()).catch(oops);
+    }).then(() => refreshBadge()).then(() => maybeReport()).catch(logError);
   }
   if ('pinned' in change && tab.active) refreshMenu(tab).catch(() => {});
 });
 
-chrome.tabs.onMoved.addListener(() => refreshKeptPositions().catch(oops));
-chrome.tabs.onAttached.addListener(() => refreshKeptPositions().catch(oops));
+chrome.tabs.onMoved.addListener(() => refreshKeptPositions().catch(logError));
+chrome.tabs.onAttached.addListener(() => refreshKeptPositions().catch(logError));
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'log') { chrome.tabs.create({ url: chrome.runtime.getURL('log/log.html') }); return; }
   if (info.menuItemId === 'site' && tab) {
     const host = siteOf(tab.url);
     if (!host) return;
-    store.load().then((s) => { const rule = siteRuleFor(tab.url, s.keepSites); return act({ action: 'keepSite', host: rule || host, on: !rule }); }).then(() => refreshMenu(tab)).then(() => maybeReport()).catch(oops);
+    store.load().then((s) => { const rule = siteRuleFor(tab.url, s.keepSites); return act({ action: 'keepSite', host: rule || host, on: !rule }); }).then(() => refreshMenu(tab)).then(() => maybeReport()).catch(logError);
     return;
   }
   if (info.menuItemId !== 'keep' || !tab) return;
   // From the stored state, not the menu's tick, which can be out of date after a switch between windows.
-  store.load().then((s) => setKeep(tab.id, !s.kept.some((r) => r.tabId === tab.id))).then(() => maybeReport()).catch(oops);
+  store.load().then((s) => setKeep(tab.id, !s.kept.some((r) => r.tabId === tab.id))).then(() => maybeReport()).catch(logError);
 });
 
 // The keyboard shortcut (no key until the person picks one in Chrome's shortcuts page): the tab in front sleeps
@@ -1783,7 +1783,7 @@ async function sleepOtherTabs(tab) {
   if (!tab) return;
   const { tabs, s, now, ctx } = await gather();
   if (offlineHeld(s)) { log('you', 'Sleep other tabs: Chrome is offline, so none slept'); return; }
-  const ids = planSleepHidden(tabs.filter((t) => t.windowId === tab.windowId && t.id !== tab.id), planCtx(s, ctx, now));
+  const ids = planSleepHidden(tabs.filter((t) => t.windowId === tab.windowId && t.id !== tab.id), planContext(s, ctx, now));
   await sleepMany(ids, { why: () => 'the keyboard shortcut for other tabs' });
   await refreshBadge();
 }
@@ -1794,13 +1794,13 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (command === 'save-window') {
     store.save({ popupScreen: 'windows' }).then(() => showPopup(tab?.windowId)).then((shown) => {
       if (!shown) log('you', 'Save this window: no Chrome window could show the popup');
-    }).catch(oops);
+    }).catch(logError);
     return;
   }
   const run = { 'sleep-tab': sleepFrontTab, 'sleep-others': sleepOtherTabs }[command];
   if (!run) return;
   const front = tab ? Promise.resolve(tab) : tabsNow({ active: true, lastFocusedWindow: true }).then(([t]) => t);
-  front.then(run).catch(oops);
+  front.then(run).catch(logError);
 });
 
 self.addEventListener('online', () => sweepSoon(0));
@@ -1808,9 +1808,9 @@ self.addEventListener('online', () => sweepSoon(0));
 // a window minimized or back changes what may sleep: the next check comes after the usual wait
 // Read again half a second later too, in case Chrome reports the window's new state a little after the event.
 function windowsChangedThenCheck() {
-  const once = () => windowsChanged().then((s) => { if (s) sweepSoon(s.leaveDelayMs + 250); }).catch(oops);
-  once();
-  setTimeout(once, 500);
+  const checkWindows = () => windowsChanged().then((s) => { if (s) sweepSoon(s.leaveDelayMs + 250); }).catch(logError);
+  checkWindows();
+  setTimeout(checkWindows, 500);
 }
 
 chrome.windows.onFocusChanged.addListener((windowId) => {
@@ -1880,17 +1880,17 @@ chrome.alarms.onAlarm.addListener((a) => {
       }
       await connectLink();
       await sweep();
-      if (s.migrating?.running) runMigration().catch(oops);
-    }).catch(oops);
+      if (s.migrating?.running) runMigration().catch(logError);
+    }).catch(logError);
   } else if (a.name === 'sweep') {
-    sweep().catch(oops);
+    sweep().catch(logError);
   } else if (a.name === 'find-kept') {
-    findKeptAgain().catch(oops);
+    findKeptAgain().catch(logError);
   }
 });
 
-chrome.permissions.onAdded.addListener(() => sites.ensure().catch(oops));
-chrome.permissions.onRemoved.addListener(() => sites.ensure().catch(oops));
+chrome.permissions.onAdded.addListener(() => sites.ensure().catch(logError));
+chrome.permissions.onRemoved.addListener(() => sites.ensure().catch(logError));
 
 chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
   log('chrome', reason === 'update' ? `Updated from ${previousVersion} to ${VERSION}` : `${reason}: version ${VERSION}`);
@@ -1905,23 +1905,23 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
 // Chrome itself started (not just this worker or the extension): tab IDs from the last run mean nothing now, and
 // Chrome can hand the same numbers out again, so the last run's session and asleep list end here outright.
 chrome.runtime.onStartup.addListener(() => {
-  newBrowserRun()
+  checkBrowserRunOnce()
     .then(() => store.change((s) => ({ session: null, asleep: [], rest: { ...s.rest, session: false, memory: false } })))
     .then(() => wakeExtensionsIfDone())
     .then(() => refreshBadge())
-    .catch(oops);
+    .catch(logError);
 });
 
 // ---------- every time the worker starts ----------
 
 // Anything that fails without a catch of its own still reaches the test log.
-self.addEventListener('unhandledrejection', (e) => oops(e.reason));
+self.addEventListener('unhandledrejection', (e) => logError(e.reason));
 
 chrome.alarms.get('tick').then((a) => { if (!a) chrome.alarms.create('tick', { periodInMinutes: 1 }); });
 store.load().then((s) => { cachedLevel = s.level; }).catch(() => {});
-newBrowserRun().then(() => connectLink()).catch(oops);
-unmarkAwake().catch(oops);
-const resumed = resumeCloses().catch(oops);
+checkBrowserRunOnce().then(() => connectLink()).catch(logError);
+unmarkAwake().catch(logError);
+const resumed = resumeCloses().catch(logError);
 
 // For the browser tests (test/browser/run.mjs), which drive the worker through Chrome's debugging protocol.
 globalThis.coolHead = { sweep, gather, act, store, link, viewFor, unmarkAwake, answerLinkRequest };

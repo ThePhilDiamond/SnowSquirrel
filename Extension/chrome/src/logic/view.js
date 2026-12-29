@@ -21,7 +21,7 @@ export function contextFrom(s, tabs, focusedWindowId, now, minimizedIds = []) {
   const min = new Set(minimizedIds);
   const shown = (t) => t.active && !min.has(t.windowId);
   const front = tabs.find((t) => shown(t) && t.windowId === focusedWindowId) ?? tabs.find(shown);
-  const anyFrame = (byTab) => Object.fromEntries(
+  const combineFrames = (byTab) => Object.fromEntries(
     Object.entries(byTab || {}).map(([id, frames]) => [id, Object.values(frames || {}).reduce(
       (acc, f) => (typeof f === 'object' ? { call: acc.call || !!f.call, screen: acc.screen || !!f.screen } : true),
       {},
@@ -36,8 +36,8 @@ export function contextFrom(s, tabs, focusedWindowId, now, minimizedIds = []) {
     keepSites: s.keepSites || [],
     sessionIds: s.session?.active ? new Set(s.session.tabIds) : null,
     audibleAt: s.audibleAt || {},
-    media: anyFrame(s.media),
-    typing: anyFrame(s.typing),
+    media: combineFrames(s.media),
+    typing: combineFrames(s.typing),
     frontTabId: front?.id ?? null,
     focusedWindowId: front?.windowId ?? focusedWindowId ?? null,
     minimized: new Set(minimizedIds),         // windows minimized now: their front tabs may sleep (minimized.js)
@@ -65,7 +65,7 @@ function tileColor(tab) {
   return TILE_COLORS[h % TILE_COLORS.length];
 }
 
-function face(tab, favicon) {
+function tabSummary(tab, favicon) {
   return {
     id: tab.id,
     title: tab.title || tab.url || 'Untitled tab',
@@ -141,7 +141,7 @@ export function buildView(i) {
       line: words.line,
       options: q.candidates.filter((id) => byId.has(id)).map((id) => {
         const t = byId.get(id);
-        return { tabId: id, label: W.whereIs((ordinals.get(t.windowId) ?? 0) + 1, t.index + 1) };
+        return { tabId: id, label: W.tabPosition((ordinals.get(t.windowId) ?? 0) + 1, t.index + 1) };
       }),
     };
   }).filter((q) => q.options.length > 0);
@@ -155,7 +155,7 @@ export function buildView(i) {
       count: inIt.length,
       asleep: others,
       title: W.sessionTitle(inIt.length, others),
-      tabs: inIt.map((t) => face(t, i.favicon)),
+      tabs: inIt.map((t) => tabSummary(t, i.favicon)),
       note: W.SESSION_NOTE,
       saveQuestion: W.saveQuestion(inIt.filter((t) => !t.pinned).length),
       defaultName: W.defaultGroupName(new Date(s.session.startedAt || now)),
@@ -173,7 +173,7 @@ export function buildView(i) {
     const reason = primaryReason(reasons);
     if (!reason) continue;
     held.push({
-      ...face(t, i.favicon),
+      ...tabSummary(t, i.favicon),
       reason,
       reasons,
       reasonText: reason === 'sound' && !t.audible ? W.REASON_TEXT.soundRecent : W.REASON_TEXT[reason],
@@ -188,7 +188,7 @@ export function buildView(i) {
   // ---- duplicates ----
   const dupGroups = findDuplicates(tabs, ctx);
   const duplicates = dupGroups.length ? W.duplicatesCard(dupGroups) : null;
-  const closedDups = dupsResult(s.closedDups, now);
+  const closedDups = duplicatesResult(s.closedDups, now);
   const extRec = !(i.managementGranted && s.restEnabled) && !s.extRecDismissed;
 
   // ---- tabs open for days, and Gmail's Chat (logic/days.js) ----
@@ -254,7 +254,7 @@ export function buildView(i) {
     dupsFrees: Boolean(duplicates) && awakeCopies(dupGroups, tabs) > 0,
     reload,
     gmailChat,
-    // recommend turning off unneeded extensions until allowed or set aside (see popup render.js extRecCard)
+    // recommend turning off unneeded extensions until allowed or set aside (see popup render.js extensionsTipCard)
     extRec,
     recommended,
     levels,
@@ -285,7 +285,7 @@ export const RESULT_MS = 4000;
 // on the Mac, where a failure stays where it is). The record carries when it was saved, so the view knows its age
 // rather than guessing it; one from before this (a bare list, with no time), or from a time ahead of the clock, is not
 // shown.
-export function dupsResult(rec, now) {
+export function duplicatesResult(rec, now) {
   if (!rec || typeof rec.at !== 'number' || rec.at > now) return null;
   if (rec.failed) return { failed: true, groups: [], n: 0, until: null };
   const until = rec.at + RESULT_MS;
@@ -306,7 +306,7 @@ export function dupsResult(rec, now) {
 // Gmail's Chat), or alone, the line says only that it is recommended.
 // While a successful result shows, the recommendation stays on that card, so the next one turns blue only when the
 // result goes. A popup drawing a session's Save form shows no card blue (render.js): Save is the one blue button there.
-// c: { duplicates: { frees } | null, reload: boolean, chat: boolean, extRec: boolean, closedDups: dupsResult(...) | null }
+// c: { duplicates: { frees } | null, reload: boolean, chat: boolean, extRec: boolean, closedDups: duplicatesResult(...) | null }
 export function recommend(c) {
   if (c.closedDups && !c.closedDups.failed) return { id: 'dups', why: null };
   if (c.duplicates && c.duplicates.frees > 0) return { id: 'dups', why: W.recommendsLine(c.extRec && !c.reload && !c.chat ? W.REC_REASON.onlyHelps : null) };
@@ -330,7 +330,7 @@ export function buildStart(i) {
       if (canSleepOnItsOwn(t, noSession)) ifUnticked = 'sleep';
       else ifUnticked = inFront(t, noSession) ? 'active' : primaryReason(heldReasons(t, noSession)) || 'none';
     }
-    return { ...face(t, i.favicon), why: r.why, windowId: t.windowId, ticked, ifUnticked, used: lastUsed(t, ctx.use) ?? 0 };
+    return { ...tabSummary(t, i.favicon), why: r.why, windowId: t.windowId, ticked, ifUnticked, used: lastUsed(t, ctx.use) ?? 0 };
   };
   const rows = [...suggested.map((r) => row(r, true)), ...others.map((r) => row(r, false))];
   return {
