@@ -1,0 +1,1 @@
+- The panel has two sections, Requires action and Monitoring. Each action is its own tile, worst first, with a recommended fix, "Why and other options", and steps that stay folded until you click. Monitoring is one what-and-why line each, with Show details. A new setting, Always show all options, lists every option.

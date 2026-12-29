@@ -31,7 +31,7 @@ public struct CardTemplate: Equatable {
         self.verdictFirst = verdictFirst
     }
 
-    /// A word a reader may not know, defined once in the terms footer under the cards: one visible line that names
+    /// A word a reader may not know, defined once in the terms footer inside an opened card: one visible line that names
     /// it, under every card on screen, however many use it, so no card carries the definition itself: a standard place
     /// to explain terms. A term joins the list only when a card uses it and a reader is likely to confuse it.
     public struct Term: Equatable {
@@ -454,9 +454,10 @@ extension Card {
 
     /// This card with a sentence added, from an extra or a rule line, written through its template when it has one, so
     /// the 3-sentence limit and the rest of the rules hold; the card's record, names, and facts are kept.
-    public func adding(evidence: String? = nil, effect: String? = nil, grew: MemoryGrowth.Said? = nil, fixes newFixes: [Fix]? = nil) -> Card {
+    public func adding(first: String? = nil, evidence: String? = nil, effect: String? = nil, grew: MemoryGrowth.Said? = nil, fixes newFixes: [Fix]? = nil) -> Card {
         var c: Card
         if var t = template {
+            if let first { t.evidence.insert(first, at: 0) }
             if let evidence { t.evidence.append(evidence.trimmingCharacters(in: .whitespaces)) }
             if let effect { t.effect.append(effect.trimmingCharacters(in: .whitespaces)) }
             if let grew { t.grew = grew }
@@ -464,7 +465,7 @@ extension Card {
             c.facts = facts.filter { !(template?.pieces.overflow.contains($0) ?? false) } + c.facts
         } else {
             let added = [evidence, effect].compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-            c = Card(state: state, headline: headline, explanation: ([explanation] + added).filter { !$0.isEmpty }.joined(separator: " "), fixes: newFixes ?? fixes)
+            c = Card(state: state, headline: headline, explanation: ([first ?? "", explanation] + added).filter { !$0.isEmpty }.joined(separator: " "), fixes: newFixes ?? fixes)
             c.facts = facts
         }
         c.names = names; c.cardID = cardID; c.choice = choice; c.diagnosis = diagnosis; c.optionFacts = optionFacts

@@ -2,6 +2,8 @@
 
 Every card fills the same slots, and the code writes the sentences from them (Sources/SnowSquirrelCore/CardTemplate.swift). The selftest's card-template check fails any sample card that isn't written this way. This page is the rulebook; docs/BRAND.md has the short version.
 
+This page is about an opened card. What shows before it is opened, a short line and the recommended option, is in docs/BRAND.md, The panel.
+
 ## Who it's for
 
 A card should read right the first time for someone who isn't technical, and for someone who learned English as a second language. So the English is simple and literal:
@@ -115,7 +117,7 @@ On This Mac, verbose mode adds the figures that nothing can be done about: what 
 
 ## Terms footer
 
-A word a reader may mix up is defined once, in one visible line with ⓘ under the cards that use it, never on a card. So far there's one: memory and storage ("Memory is where apps and programs work. Storage is where your files are kept."), brought up by either word. A term joins the list only when a card uses it and a reader is likely to confuse it.
+A word a reader may mix up is defined once, in one visible line with ⓘ inside an opened card that uses it, never on a closed card. So far there's one: memory and storage ("Memory is where apps and programs work. Storage is where your files are kept."), brought up by either word. A term joins the list only when a card uses it and a reader is likely to confuse it.
 
 ## What the selftest checks
 

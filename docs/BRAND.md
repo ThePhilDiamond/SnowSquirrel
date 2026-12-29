@@ -62,6 +62,21 @@ Every animation follows [ANIMATION.md](ANIMATION.md): status motion (a test runn
 - Figures as numerals, rounded, with "about" for an estimate (a "~" only where space is tight and the text isn't a sentence: Nerdy stuff, the menu bar); times written as 2:30pm.
 - A wording change stays only if the card ends up shorter or clearer, read card by card (25 and 26 November 2026).
 
+## The panel
+
+The middle of the panel has two sections, both always there: **Requires action** and **Monitoring** (28 December 2026). A person with nothing to do reads almost nothing.
+
+- Each card under Requires action is its own tile: a picture, who or what in bold, a line on how it is, "Recommended fix" ("Recommended step" where the option only tells you more) over its option with what that costs, and "Why and other options" ("Why this fix?" where there is no other). The headline, the explanation, the comparison with other options, Nerdy stuff, and the memory and storage definition are behind that link. The heading gives how many there are.
+- Tiles are ordered by what they cost the Mac: a red one first, then one that slows the whole Mac (memory, or programs queued for the chip), then by severity. A one click never goes ahead of something worse.
+- A task you finish in another app, with two steps or more, says only "Click to see the steps"; a click shows them, numbered, with the button that opens the app. A Caution option keeps all its words in sight.
+- The reason names the case where another option is better. "Always show all options" (off to start, there and in Settings) lists every other option with why it is not the recommendation.
+- A card in Monitoring is one line, what and why ("Spotlight: preparing your files for search"). Where Snow Squirrel does not know why, the line says how it is and guesses at nothing. A click opens a few sentences, then "Numbers and options"; "Show details" opens every line at once, and "Hide details" closes them.
+- An empty section says so in a friendly line, another at each opening, and never gives good news before the first look is over.
+- A minute after Snow Squirrel does something for a card, the card says whether it helped, and offers the next step only if the problem is still there.
+- A short line is not a full sentence; full sentences stay the rule inside an opened card. What an option loses is never left out before it is pressed.
+
+The words are in Sources/SnowSquirrelCore/PanelWords.swift, checked by the selftest.
+
 ## Card template
 
 Every card fills the same slots, whatever it's about (adopted 26 November 2026). The code writes the sentences from the slots (Sources/SnowSquirrelCore/CardTemplate.swift), so no card takes a shape of its own, and the selftest checks every card made from it against these rules (card-template). Each slot's grammar, the verdicts, and the word list, with their sources, are in docs/CARD-TEMPLATE.md.
@@ -71,7 +86,7 @@ Every card fills the same slots, whatever it's about (adopted 26 November 2026).
   - Reading: one measurement, whose type sets its words: how hard it works ("is working hard", "is still working hard after 1 hour"; the figure is in Nerdy stuff), the graphics chip, memory, progress ("is 96% done"), its last progress ("made its last progress at 1:39pm"), a start ("started at 3:38pm"), an activity, a temperature, or a count.
   - Verdict: one sentence from a closed set, each with one meaning (the list is in docs/CARD-TEMPLATE.md): "This is normal." "This is more than usual." "This is longer than usual." "Wait a few minutes." "It is probably stuck." "It is not responding." "Apps and programs are using almost all of your Mac's memory." "It finishes at about 2:30pm." and the rest. A card whose reading is a single event, such as a crash restart, has none.
 - Explanation: the evidence (how Snow Squirrel knows, with no figure from the headline), then what it means for you, in at most 3 full sentences; none where Snow Squirrel knows nothing more.
-- Terms footer: a word a reader may not know (memory and storage, so far) is defined once, in one visible line with ⓘ under the cards that use it, never on a card.
+- Terms footer: a word a reader may not know (memory and storage, so far) is defined once, in one visible line with ⓘ inside an opened card that uses it, never on a closed card.
 - Option: a title that starts with one specific verb ("Quit Slack instead to free 1.1 GB"); then a consequence that starts with "This" (what it does), then what you lose ("Nothing is lost." "Unsaved work is lost." "You may lose up to 2 hours of its work." "You may lose the work it did." "It asks you to save your work first."), then "You can undo this." where Snow Squirrel can.
 
 ## Accessibility

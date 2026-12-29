@@ -1,8 +1,7 @@
 import Foundation
 
 /// How the panel lays out its cards, so the first thing seen is what to do (Panel Triage): one action at the top, the
-/// one click that helps most now; then anything else worth doing, one line each, opening to its card; then everything
-/// being monitored, folded into one line. The header counts what there is to act on, and the bar back to the cards
+/// one click that helps most now; then anything else worth doing; then everything being monitored, one line each, under its own heading. The header counts what there is to act on, and the bar back to the cards
 /// (shown while a tool is open) names the action rather than counting recommendations.
 ///
 /// A card is to act on when it needs a look (stuck, or busy with no explanation), is red, adds heat or drains the battery and isn't
@@ -70,21 +69,35 @@ public enum Triage {
         return [kind, c.card.names.joined(separator: ","), c.card.state.rawValue].joined(separator: "|")
     }
 
-    /// The layout for these cards, in the order given (the watcher's). The lead is the most serious card to act on whose
-    /// recommendation is one click; the first given wins a tie. With no such card there is no lead, and every card to
-    /// act on is a row.
+    /// How much a card costs the Mac, for the order under Requires action: a red one (serious or a safety matter), then
+    /// one that slows the whole Mac (programs queued for the chip, or memory), then the rest by severity.
+    public static func impact(_ c: LiveCard) -> Int {
+        let red = c.serious || c.safety
+        let everything = c.slowsMac || c.causeKey == "memory" || c.id.hasPrefix("memory-")
+        return (red ? 6 : 0) + (everything ? 3 : 0) + c.severity
+    }
+
+    /// The layout for these cards. Those to act on are ordered by their impact, the watcher's order breaking a tie. The
+    /// first of them is the lead when its recommendation is one click; otherwise there is no lead, and every card to act
+    /// on is a row.
     ///
     /// `held` and `heldLead`: the cards shown at the top or as rows earlier while the panel is open, and the one at the
     /// top. They stay where they are until the panel closes, even once dealt with (Run it cooler pressed, say), so a
     /// card never moves while its note says what a press did, and nothing moves under the pointer; the panel is laid
     /// out afresh each time it opens. A card still moves up when it comes to need acting on.
-    public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: Set<String> = [], heldLead: String? = nil) -> Plan {
+    public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: [String] = [], heldLead: String? = nil) -> Plan {
         func belongsOnTop(_ c: LiveCard) -> Bool { needsAction(c, cooled: cooled(c)) || held.contains(c.id) }
         let act = cards.enumerated().filter { belongsOnTop($0.element) }
-            .sorted { ($1.element.severity, $0.offset) < ($0.element.severity, $1.offset) }.map(\.element)
+            .sorted { a, b in
+                // what was on show keeps its place; what's new goes under it, by impact
+                let x = held.firstIndex(of: a.element.id) ?? held.count, y = held.firstIndex(of: b.element.id) ?? held.count
+                if x != y { return x < y }
+                return impact(a.element) == impact(b.element) ? a.offset < b.offset : impact(b.element) < impact(a.element)
+            }.map(\.element)
         // once the card held at the top has gone, a held row stays a row (moving it would lose its note), and the top
         // goes to a card not yet placed, if any
-        let lead = act.first { $0.id == heldLead } ?? act.first { oneClick($0, cooled: cooled($0)) != nil && !held.contains($0.id) }
+        let lead = act.first { $0.id == heldLead }
+            ?? act.first.flatMap { oneClick($0, cooled: cooled($0)) != nil && !held.contains($0.id) ? $0 : nil }
         var groups: [[LiveCard]] = []
         var at: [String: Int] = [:]
         for c in cards where !belongsOnTop(c) {
@@ -111,13 +124,6 @@ public enum Triage {
 
     /// The header's count: "1 to act on", "3 to act on". Nil for none.
     public static func count(_ n: Int) -> String? { n > 0 ? "\(n) to act on" : nil }
-
-    /// The folded line over everything Snow Squirrel is monitoring: "Monitoring 1 thing", "Monitoring 3 things". It holds
-    /// what is fine for now, what is too new to judge, and a warm Mac with nothing working hard: nothing to do now.
-    public static func monitoringLine(_ n: Int) -> String { n == 1 ? "Monitoring 1 thing" : "Monitoring \(n) things" }
-
-    /// Under that line once it is open: what the group means for the person.
-    public static let monitoringNote = "Nothing to do now. If one starts to heat your Mac or leave it slowed by something, Snow Squirrel moves it up, so you do not have to keep checking."
 
     /// Under a program's card in Monitoring, when it runs several times at once: "One of 3 copies of
     /// swift-frontend running now; the other 2 look the same." Nil for one.
