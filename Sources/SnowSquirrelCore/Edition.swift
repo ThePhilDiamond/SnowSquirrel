@@ -13,6 +13,8 @@ public struct Edition: Sendable, Equatable {
     public let terms: URL
     /// Every version's notes, linked from What's new.
     public let notes: URL
+    /// The page that says what Pro costs and whether it is on sale, linked from the storage card.
+    public let proPage: URL
     /// Where the updater looks for the latest release, and the key its downloads must be signed with.
     public let updates: Updates
 
@@ -29,11 +31,12 @@ public struct Edition: Sendable, Equatable {
         }
     }
 
-    public init(repository: URL, newIssue: URL, terms: URL, notes: URL, updates: Updates) {
+    public init(repository: URL, newIssue: URL, terms: URL, notes: URL, proPage: URL, updates: Updates) {
         self.repository = repository
         self.newIssue = newIssue
         self.terms = terms
         self.notes = notes
+        self.proPage = proPage
         self.updates = updates
     }
 
@@ -43,6 +46,7 @@ public struct Edition: Sendable, Equatable {
         newIssue: URL(string: "https://github.com/ThePhilDiamond/SnowSquirrel/issues/new")!,
         terms: URL(string: "https://github.com/ThePhilDiamond/SnowSquirrel/blob/main/TERMS.md")!,
         notes: URL(string: "https://github.com/ThePhilDiamond/SnowSquirrel/blob/main/CHANGELOG.md")!,
+        proPage: URL(string: "https://snowsquirrel.app/pro")!,
         updates: Updates(latest: URL(string: "https://snowsquirrel.app/updates/latest")!,
                          publicKey: "SGry6+624YcbH/CXiGNnZZv/iGwlkWfqjqCxg3JbNI8="))
 

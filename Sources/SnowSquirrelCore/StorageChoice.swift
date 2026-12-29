@@ -30,6 +30,8 @@ public enum StorageChoice {
     }
 
     public static let whyItMatters = "Why it matters: guessing can break an app. Each find says what it is, what the Cleaner is unsure of is left unticked, and everything goes to the Trash, so you can put it back."
+    /// The link under the Pro tab for someone without Pro; it opens Edition.current.proPage.
+    public static let proLink = "Upgrade to Pro"
     public static let withoutPro = "How much it finds depends on your Mac. Review in macOS is free."
 
     /// What the Cleaner found on this Mac; nil when it hasn't looked or found nothing worth saying.

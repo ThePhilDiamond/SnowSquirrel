@@ -101,8 +101,19 @@ struct StorageTabs: View {
                     if let line = StorageChoice.found(found) { words(line).fontWeight(.semibold) }
                     Button("Open Cleaner") { Tools.shared.cleaner = true }.panelButton(prominent: fix.recommended).controlSize(.small)
                 } else {
-                    // no button to buy Pro until there is somewhere to buy it
                     words(StorageChoice.withoutPro).foregroundStyle(Ink.muted)
+                    // a plain link, not a filled button: it opens a web page and buys nothing
+                    Button { NSWorkspace.shared.open(Edition.current.proPage) } label: {
+                        HStack(spacing: 3) {
+                            Text(StorageChoice.proLink).underline()
+                            Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold)).accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Ink.accentText)
+                    .accessibilityHint("Opens a web page in your browser")
+                    .accessibilityRemoveTraits(.isButton)
+                    .accessibilityAddTraits(.isLink)
                 }
             }
         }

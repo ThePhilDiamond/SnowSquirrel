@@ -15,6 +15,7 @@ extension Fixture {
             ("newIssue", free.newIssue.absoluteString == repo + "/issues/new"),
             ("terms", free.terms.absoluteString == repo + "/blob/main/TERMS.md"),
             ("notes", free.notes.absoluteString == repo + "/blob/main/CHANGELOG.md"),
+            ("proPage", free.proPage.absoluteString == "https://snowsquirrel.app/pro"),
             ("latest", free.updates.latest.absoluteString == "https://snowsquirrel.app/updates/latest"),
             ("publicKey", free.updates.publicKey == "SGry6+624YcbH/CXiGNnZZv/iGwlkWfqjqCxg3JbNI8="),
             ("repositoryName", free.repositoryName == "github.com/ThePhilDiamond/SnowSquirrel"),
@@ -24,7 +25,7 @@ extension Fixture {
 
         // another edition's report links go to its own form, with the same fields filled in; then free again
         let other = Edition(repository: free.repository, newIssue: URL(string: "https://example.invalid/reports/new")!,
-                            terms: free.terms, notes: free.notes, updates: free.updates)
+                            terms: free.terms, notes: free.notes, proPage: free.proPage, updates: free.updates)
         Edition.start(as: other)
         let problem = ProblemReport.issueURL(title: "Problem: x", words: "w", report: "r")
         let found = CaseReport.issueURL(title: "t", report: "r")
