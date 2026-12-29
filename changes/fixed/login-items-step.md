@@ -1,1 +1,0 @@
-- The steps for turning off a disguised background item in Login Items no longer name a heading that macOS 27 does not have; they describe the list instead.
