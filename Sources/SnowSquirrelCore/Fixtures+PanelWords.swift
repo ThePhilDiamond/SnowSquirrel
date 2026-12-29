@@ -150,6 +150,12 @@ extension Fixture {
         let both = cards.filter { _, card in card.recommended?.doer == .you && PanelWords.why(card).contains("you do the steps") }.map(\.0)
         let tiles = cards.map { PanelWords.watching(LiveCard(id: "w", pid: nil, card: $0.1, details: [])).what }
         let lower = tiles.filter { $0.hasPrefix("local ") || $0.hasPrefix("web ") || $0.hasPrefix("background ") || $0.hasPrefix("part of") }
+        // making room: the free way first without Pro, the Cleaner first with it, and nothing said of an amount not found
+        let room = StorageChoice.tabs(pro: false) == [.macOS, .cleaner] && StorageChoice.tabs(pro: true) == [.cleaner, .macOS]
+            && StorageChoice.applies(to: MemoryAdvice.freeDisk) && !StorageChoice.applies(to: Card.share)
+            && StorageChoice.found(nil) == nil && StorageChoice.found(99_999_999) == nil
+            && StorageChoice.found(12_000_000_000) == "Found on this Mac: 12 GB."
+        review.append(("panel-storage-tabs", room, "\(StorageChoice.tabs(pro: false)) \(StorageChoice.tabs(pro: true))"))
         review.append(("panel-wording", both.isEmpty && lower.isEmpty, (both + lower).prefix(5).joined(separator: " | ")))
 
         // no next step before a minute is over; a warm Mac says so, and a cool one says that was enough

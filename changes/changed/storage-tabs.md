@@ -1,0 +1,1 @@
+- Where a card offers "Make room in storage", it now shows two ways as tabs: review your files in macOS, or use the Cleaner (part of Pro). Each tab says what that way does, and what macOS does not tell you.
