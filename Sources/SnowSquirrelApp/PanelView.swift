@@ -319,10 +319,10 @@ struct TriageList: View {
                           watcher.firstLook ? "magnifyingglass" : "checkmark.seal")
                 }
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     ForEach(acting) { c in
                         section { CardView(live: c, watcher: watcher, style: .action) }
-                            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                            .shadow(color: .black.opacity(0.16), radius: 5, y: 2)
                     }
                 }
             }
@@ -800,7 +800,7 @@ struct CardView: View {
     /// The picture on an action's tile, from what the card is about.
     var tileSymbol: String {
         if live.causeKey == "memory" || live.id.hasPrefix("memory-") { return "memorychip" }
-        if live.card.state == .stalled { return "hourglass" }
+        if live.card.state == .stalled || live.card.template?.verdict == .probablyStuck { return "hourglass" }
         if live.heatCause { return "thermometer.medium" }
         return "exclamationmark.circle"
     }
@@ -3051,6 +3051,8 @@ struct FixRow: View {
     var hasChoices: Bool { !timeChoices.isEmpty }
     /// The CPU limit's gauge, shown under its option.
     var capOffer: CPUCap.Offer? { if case .cpuCap(let o) = fix.kind { return o }; return nil }
+    /// A task finished in another app, whose steps are folded on a card (PanelWords.guided).
+    var guided: (open: String, steps: [String])? { compact ? PanelWords.guided(fix) : nil }
     /// For an option that shows how: the steps, shown under it once pressed.
     var guideSteps: [String]? { if case .guide(let steps) = fix.kind { return steps }; return nil }
     @State private var showingSteps = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_STEPS"] != nil   // screenshots show the guides
@@ -3141,6 +3143,7 @@ struct FixRow: View {
     }
     /// The option's arrow: out for what opens elsewhere, down while its choices or steps show, else along.
     var arrow: String {
+        if guided != nil { return showingSteps ? "chevron.up" : "chevron.down" }
         if opensElsewhere { return "arrow.up.right" }
         return (hasChoices && choosing) || (guideSteps != nil && showingSteps) ? "chevron.down" : "chevron.right"
     }
@@ -3223,7 +3226,7 @@ struct FixRow: View {
                     // a Caution option with times to choose warns first too: its times show at the second click
                     if hasChoices && guarded && !armed { askToConfirm() }
                     else if hasChoices { withAnimation(.easeOut(duration: 0.15)) { choosing.toggle() } }
-                    else if guideSteps != nil { withAnimation(.easeOut(duration: 0.15)) { showingSteps.toggle() } }
+                    else if guideSteps != nil || guided != nil { withAnimation(.easeOut(duration: 0.15)) { showingSteps.toggle() } }
                     else if guarded && !armed { askToConfirm() }
                     else { armed = false; run(fix) }
                 } label: { tileLabel }
@@ -3253,6 +3256,28 @@ struct FixRow: View {
                         }
                     }
                     .padding(.leading, 11)
+                }
+                // a task finished in another app: its steps, then the button that opens it
+                if showingSteps, let g = guided {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(g.steps.enumerated()), id: \.offset) { i, step in
+                            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                Text("\(i + 1)").font(.caption.weight(.bold)).monospacedDigit()
+                                    .frame(width: 18, height: 18).background(Ink.edge, in: Circle())
+                                Text(ui: step).font(.callout).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                        Button { run(fix) } label: {
+                            Label(g.open, systemImage: "arrow.up.right").font(.callout.weight(.semibold)).foregroundStyle(Ink.onFill)
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                .background(Ink.fill, in: RoundedRectangle(cornerRadius: 9))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 2)
+                    }
+                    .onTapGesture {}              // reading the steps doesn't close the card
                 }
                 // the mini-guide, for what Snow Squirrel can't do itself: numbered steps under the option
                 if showingSteps, let steps = guideSteps {

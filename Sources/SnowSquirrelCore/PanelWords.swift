@@ -73,6 +73,13 @@ public enum PanelWords {
         case .notBusyNow: return (s.name, s.state)
         default: break
         }
+        if t.reading == nil, verdict == .normal || verdict == .normalAfterUpdate,
+           let split = s.name.range(of: " (is|are) ", options: .regularExpression) {
+            var doing = String(s.name[split.upperBound...])
+            if verdict == .normalAfterUpdate { doing += " after an update" }
+            else if !doing.contains(" ") { doing += ", which is normal" }
+            return (String(s.name[..<split.lowerBound]), doing)
+        }
         guard !Triage.saysAProblem(c.card), var doing = t.reading?.words else { return (s.name, s.state) }
         for verb in ["is ", "are "] where doing.hasPrefix(verb) { doing = String(doing.dropFirst(verb.count)) }
         switch verdict {
@@ -140,11 +147,32 @@ public enum PanelWords {
     public static func cost(_ f: Fix) -> String {
         if f.caution { return f.consequence }
         if slows(f) { return "Nothing is lost, and you can undo it." }
+        if let g = guided(f) { return "\(g.steps.count) short steps." }
         switch f.kind {
         case .guide: return "Shows you how."
         default:
             return f.consequence.hasPrefix(CardTemplate.Loss.nothing.sentence) ? CardTemplate.Loss.nothing.sentence : f.consequence
         }
+    }
+
+    /// An option that opens another app for you to finish there, with two steps or more: the steps, and the words of
+    /// the button that opens it once they've been read. The panel folds them until the option is clicked, so they're not a
+    /// wall of text, and they're still read before the panel gives way to the other app. Nil for anything else, and for a
+    /// Caution option, whose words stay in sight.
+    public static func guided(_ f: Fix) -> (open: String, steps: [String])? {
+        guard f.doer == .you, !f.caution else { return nil }
+        let open: String
+        switch f.kind {
+        case .openApp(let path, _), .openPage(let path, _):
+            open = "Open \(((path as NSString).lastPathComponent as NSString).deletingPathExtension)"
+        case .reveal: open = "Show it in Finder"
+        default: return nil
+        }
+        // the first sentence says what opens, which the button says; the rest are the steps, in their own words
+        let sentences = f.consequence.replacingOccurrences(of: #"([.?!])\s+(?=[A-Z])"#, with: "$1\n", options: .regularExpression)
+            .split(separator: "\n").map(String.init)
+        guard let first = sentences.first, first.hasPrefix("This opens "), sentences.count > 2 else { return nil }
+        return (open, Array(sentences.dropFirst()))
     }
 
     public static func slows(_ f: Fix) -> Bool {

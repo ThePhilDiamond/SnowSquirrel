@@ -84,6 +84,9 @@ extension Fixture {
             watched(made("Photos", .working, .waitAFewMinutes)),
             watched(made("Photos", .working, .notBusyNow)),
             watched(made("Docker", nil, .normal)),
+            watched(made("Spotlight is preparing your files for search", nil, .normal)),
+            watched(made("Spotlight is preparing your files for search", nil, .normalAfterUpdate)),
+            watched(made("Docker's virtual machine is running", nil, .normal)),
             watched(made("swift-frontend", .working, .normal)),
             watched(made("Python", .coresNow(1), .normal)),
             watched(Card(state: .working, headline: "Test tools crashed 48 times in the last day. That is expected.", explanation: "", fixes: [])),
@@ -93,6 +96,8 @@ extension Fixture {
         review.append(("panel-watching", lines == [
             "Spotlight: preparing your files for search", "Spotlight: preparing your files for search after an update",
             "Spotlight: longer than usual", "Photos: working, checking", "Photos: not busy now", "Docker: normal",
+            "Spotlight: preparing your files for search", "Spotlight: preparing your files for search after an update",
+            "Docker's virtual machine: running, which is normal",
             "swift-frontend: working, which is normal", "Python: working hard, which is normal", "Test tools crashed 48 times in the last day",
             "Memory almost full: Google Chrome uses the most", "Storage falling: probably macOS preparing an update",
         ], lines.joined(separator: " | ")))
@@ -112,6 +117,21 @@ extension Fixture {
         }
         review.append(("panel-labels", labels.isEmpty && PanelWords.actionHeading(count: 2) == "Requires action · 2"
                        && PanelWords.actionHeading(count: 0) == "Requires action", labels.prefix(5).joined(separator: " | ")))
+
+        // the steps of a task you finish in another app are folded: every word of them is kept, and only a task folds
+        var steps: [String] = []
+        var folded = 0
+        for (id, card) in cards {
+            for f in card.fixes {
+                guard let g = PanelWords.guided(f) else { continue }
+                folded += 1
+                if f.doer != .you || f.caution || g.steps.count < 2 || !f.consequence.hasSuffix(g.steps.joined(separator: " ")) { steps.append("\(id): \(f.title)") }
+                if PanelWords.cost(f) != "\(g.steps.count) short steps." { steps.append("\(id) cost: \(f.title)") }
+            }
+        }
+        let tab = cards.first { $0.0 == "browser-tab" }?.1.recommended.flatMap(PanelWords.guided)
+        review.append(("panel-steps", steps.isEmpty && folded > 0 && tab?.open == "Open Google Chrome" && tab?.steps.count == 3,
+                       "\(folded) folded; \(tab?.open ?? "none"), \(tab?.steps.count ?? 0); \(steps.prefix(5).joined(separator: " | "))"))
 
         // no next step before a minute is over; a warm Mac says so, and a cool one says that was enough
         func after(_ s: TimeInterval, memory: Bool = false, stuck: Bool = false, eased: Bool = true, warm: Bool = true) -> PanelWords.Check {
