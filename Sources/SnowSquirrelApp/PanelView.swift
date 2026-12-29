@@ -1048,7 +1048,7 @@ struct CardView: View {
         let card = shown
         // making room has two ways, one of them part of Pro: tabs rather than one button (see StorageChoice)
         if StorageChoice.applies(to: f) {
-            StorageTabs(fix: f, run: { act($0) })
+            StorageTabs(fix: f, line: f.recommended ? nil : under, openStorage: { openStorage(f) })
                 .disabled(acted)
         } else {
             FixRow(fix: f, cooled: watcher.isCooled(live), betterThanRecommended: card.betterThanRecommended.contains { $0.id == f.id },
@@ -1060,6 +1060,17 @@ struct CardView: View {
     }
 
     /// What a button did, in green (or orange when it didn't work), right under the button pressed.
+    /// "Open Storage" on the storage tabs: the Storage page itself, logged as a press, with nothing marked as done, so
+    /// the card keeps both ways.
+    func openStorage(_ f: Fix) {
+        note = nil; noteFailed = false; noteInfo = false; noteInterim = false
+        noteFor = f.id
+        if live.causeKey == "memory" { watcher.memoryNote = "You chose \(f.title)." }
+        let ok = CleanerPage.storage.map { NSWorkspace.shared.open($0) } ?? false
+        if !ok { note = "That did not work: System Settings did not open."; noteFailed = true }
+        watcher.log("Opened a System Settings page for \(live.reportSubject): " + (ok ? "opened" : "failed"), about: live.cause)
+    }
+
     @ViewBuilder var noteView: some View {
         if let n = note {
             HStack(alignment: .firstTextBaseline, spacing: 6) {

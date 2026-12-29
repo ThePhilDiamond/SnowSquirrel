@@ -8,7 +8,8 @@ import SwiftUI
 @_spi(SnowSquirrelEditions) public protocol CleanerUnit: EditionUnit {
     /// The page; `close` closes it. In a screenshot (COOLHEAD_SNAPSHOT_CLEANER) it shows made-up finds.
     @MainActor func cleanerPage(close: @escaping () -> Void) -> AnyView
-    /// What the Cleaner could clear from this Mac, for the storage card's Cleaner tab; nil when it can't say.
+    /// What the Cleaner could clear from this Mac, for the storage card's Cleaner tab; nil when it can't say. Asked each
+    /// time the tabs are drawn, so keep the answer, and don't hold the main thread while finding it.
     @MainActor func clearableBytes() async -> UInt64?
 }
 

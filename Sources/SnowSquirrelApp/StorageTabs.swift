@@ -5,8 +5,11 @@ import SwiftUI
 /// "Make room in storage" as two tabs (see StorageChoice): each says what that way does, with its own button.
 struct StorageTabs: View {
     let fix: Fix
-    /// Opens macOS's Storage settings, as the option always did.
-    let run: (Fix) -> Void
+    /// The line under the title when another option is recommended: how this one compares. The recommended one has the
+    /// card's "Recommended fix" above it.
+    var line: String? = nil
+    /// Opens macOS's Storage settings and leaves the card as it is, so the other tab is still there afterwards.
+    let openStorage: () -> Void
     @State private var chosen = StorageTabs.snapshotTab
     @State private var found: UInt64? = StorageTabs.snapshotPro ? 12_000_000_000 : nil
     /// For screenshots, which press nothing: COOLHEAD_SNAPSHOT_TAB=cleaner or macOS, and COOLHEAD_SNAPSHOT_PRO with a
@@ -25,7 +28,10 @@ struct StorageTabs: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(fix.title).font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fix.title).font(.callout.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                if let line { words(line).font(.caption).foregroundStyle(Ink.muted) }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(tabs, id: \.self) { tab($0) }
@@ -39,7 +45,9 @@ struct StorageTabs: View {
             }
         }
         .task {
-            if let unit = CleanerPage.unit { found = await unit.clearableBytes() }
+            // a screenshot shows made-up data only, never what is on this Mac
+            guard !PanelView.sampleSnapshot, !StorageSpace.cleanerSnapshot, let unit = CleanerPage.unit else { return }
+            found = await unit.clearableBytes()
         }
     }
 
@@ -85,12 +93,13 @@ struct StorageTabs: View {
             }
             switch open {
             case .macOS:
-                Button("Open Storage") { run(fix) }.panelButton(prominent: true).controlSize(.small)
+                Button("Open Storage") { openStorage() }.panelButton(prominent: fix.recommended).controlSize(.small)
+                    .accessibilityHint("Opens another app or your browser")
             case .cleaner:
                 words(StorageChoice.whyItMatters)
                 if pro {
                     if let line = StorageChoice.found(found) { words(line).fontWeight(.semibold) }
-                    Button("Open Cleaner") { Tools.shared.cleaner = true }.panelButton(prominent: true).controlSize(.small)
+                    Button("Open Cleaner") { Tools.shared.cleaner = true }.panelButton(prominent: fix.recommended).controlSize(.small)
                 } else {
                     // no button to buy Pro until there is somewhere to buy it
                     words(StorageChoice.withoutPro).foregroundStyle(Ink.muted)
