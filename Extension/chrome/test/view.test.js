@@ -43,10 +43,10 @@ test('alone on a Mac: says so, offers Snow Squirrel, and Auto is unavailable wit
   assert.deepEqual(v.band.link, { state: 'notLinked', text: 'Not linked to Snow Squirrel' });
   assert.equal(v.notice.link.url, 'https://github.com/ThePhilDiamond/SnowSquirrel');
   // someone who has Snow Squirrel but has not linked it is told where the link is set up, not only to get the app
-  assert.match(v.notice.text, /Have Snow Squirrel already\? In its Settings, press Set up beside Snow Squirrel for Chrome\.$/);
+  assert.match(v.notice.text, /Have Snow Squirrel Pro already\? In its Settings, press Set up beside Snow Squirrel for Chrome\.$/);
   const auto = v.levels.options.find((o) => o.id === 'auto');
   assert.equal(auto.disabled, true);
-  assert.equal(v.levels.needs, 'Auto needs Snow Squirrel, which knows when memory slows your Mac.');
+  assert.equal(v.levels.needs, 'Auto needs Snow Squirrel Pro, which knows when memory slows your Mac.');
 });
 
 test('alone because Snow Squirrel is closed: says to open it, offers no download', () => {

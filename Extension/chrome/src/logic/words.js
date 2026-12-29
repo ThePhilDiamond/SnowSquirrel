@@ -79,9 +79,9 @@ export function freeLine(availableBytes, capacityBytes) {
   return `About ${formatGigabytes(availableBytes)} of ${formatGigabytes(capacityBytes)} free, by Chrome's count.`;
 }
 
-export const NOTICE_NOT_LINKED = 'With Snow Squirrel, a free Mac app, tabs sleep only when memory slows your Mac, so they reload less.';
+export const NOTICE_NOT_LINKED = 'With Snow Squirrel Pro, tabs sleep only when memory slows your Mac, so they reload less.';
 // for people who have Snow Squirrel but have not linked it: the link is set up from Snow Squirrel's side
-export const NOTICE_HAVE_IT = 'Have Snow Squirrel already? In its Settings, press Set up beside Snow Squirrel for Chrome.';
+export const NOTICE_HAVE_IT = 'Have Snow Squirrel Pro already? In its Settings, press Set up beside Snow Squirrel for Chrome.';
 export const NOTICE_NOT_RUNNING = 'Open Snow Squirrel from your Applications folder, and tabs sleep only when memory slows your Mac, so they reload less.';
 export const GET_COOL_HEAD = 'Get Snow Squirrel';
 export const GET_COOL_HEAD_LABEL = 'Get Snow Squirrel, opens its website in a new tab';
@@ -129,7 +129,7 @@ export function levelLine(level, o = {}) {
     default: return '';
   }
 }
-export const AUTO_NEEDS = 'Auto needs Snow Squirrel, which knows when memory slows your Mac.';
+export const AUTO_NEEDS = 'Auto needs Snow Squirrel Pro, which knows when memory slows your Mac.';
 
 // ---- held in memory ----
 export const PROTECTED = 'Always on';
@@ -536,7 +536,7 @@ export const SETUP_STEPS = [
   ['Review your tabs', 'Click its icon to see which tabs are asleep, wake one, or keep one awake.'],
   ['Set the effort', 'Balanced, where it starts, keeps your 3 most used tabs loaded; the rest sleep 30 seconds after you leave them.'],
 ];
-export const SETUP_STEP_MAC = ['Link to the Mac app', 'With Snow Squirrel, the free Mac app, open, choose Auto: tabs sleep only when memory slows your Mac.'];
+export const SETUP_STEP_MAC = ['Link to the Mac app', 'With Snow Squirrel Pro open on your Mac, choose Auto: tabs sleep only when memory slows your Mac.'];
 export const setupStep = (n) => `Step ${n}`;
 export const SETUP_OPTIONAL = 'optional';
 export const SETUP_OPTIONAL_TAG = 'Optional';
