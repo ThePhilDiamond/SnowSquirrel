@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img src="docs/images/panel-light.png" width="400" alt="The Snow Squirrel panel on a hot Mac: the top row says Running hot, 1 to act on, and macOS is slowing your Mac a little to cool it, over a row reading Chip Busy, Memory Tight, and Temperature Hot, each with a bar; a card says a Google Chrome tab is still working hard after 1 hour, which is more than usual, and only Google Chrome knows which tab; under One click, with 2 more options folded, Run this tab cooler, tagged Helps, says it slows only that tab and can be undone, and Snow Squirrel recommends it; Do it yourself is folded to a line saying 2 options; the tools along the bottom are This Mac, Power, Network, Cleaner, Report, Trusted, and Settings">
+    <img src="docs/images/panel-light.png" width="400" alt="The Snow Squirrel panel on a hot Mac: the top row says Running hot, 2 to act on, and macOS is slowing your Mac a little to cool it, over a row reading Chip Busy, Memory Tight, and Temperature Hot, each with a bar; under Requires action, two tiles, each with a recommended fix: Memory almost full, llama-server uses the most, with Unload llama3.2:3b, nothing is lost; and Google Chrome tab, more than usual, with Run this tab cooler, nothing is lost and you can undo it; each has Why and other options; under Monitoring, one line, Sync: waits for another job, with Show details; the tools along the bottom are This Mac, Power, Network, Cleaner, Report, Trusted, and Settings">
   </picture>
 </p>
 
@@ -51,7 +51,7 @@ It does not overreact: a big job isn't a problem just because it's big, and stop
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/pinned-dark.png">
-    <img src="docs/images/pinned-light.png" width="400" alt="The Snow Squirrel panel on a calm Mac: the top row says All calm, 1 job running, and a normal temperature, at full speed; under it, the lake, a stone in the air over water below wooded hills and a setting sun (a crescent moon in dark mode), with Monitoring your Mac; then the Managed by Snow Squirrel section, opened: frosted lines saying GoogleUpdater's background helper is turned off with Turn on, and Time Machine skips DerivedData in Xcode with Back it up, then Report a problem with one of these, above a card saying Photo Export is 96% done, with Learn more">
+    <img src="docs/images/pinned-light.png" width="400" alt="The Snow Squirrel panel on a calm Mac: the top row says All calm, 1 job running, and a normal temperature, at full speed; under it, the lake, a stone in the air over water below wooded hills and a setting sun (a crescent moon in dark mode), with Monitoring your Mac; then Requires action, saying Great news: nothing to do; Monitoring, with one line, Photo Export: 96% done; and the Managed by Snow Squirrel section, opened: frosted lines saying GoogleUpdater's background helper is turned off with Turn on, and Time Machine skips DerivedData in Xcode with Back it up, then Report a problem with one of these">
   </picture>
 </p>
 
