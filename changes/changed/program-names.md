@@ -1,0 +1,1 @@
+- Crashes of temporary programs now say who started them instead of showing only a file name, and an AI coding tool's test crashes are calm. To do this, Snow Squirrel reads two more lines in each crash report: where the program ran from and what started it.

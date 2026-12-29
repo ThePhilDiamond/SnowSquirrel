@@ -41,7 +41,9 @@ public enum PanelWords {
         guard let t = card.template, let verdict = t.verdict else { return (firstSentence(card.headline), "") }
         var name = t.subject
         var stripped = false
-        for article in ["A ", "An ", "a ", "an "] where name.hasPrefix(article) { name = String(name.dropFirst(article.count)); stripped = true }
+        // "A program Terminal started" keeps its article: without it, "Program Terminal started" reads as a program named Terminal
+        let keepsArticle = name.hasPrefix("A program ") && name.hasSuffix(" started")
+        for article in ["A ", "An ", "a ", "an "] where !keepsArticle && name.hasPrefix(article) { name = String(name.dropFirst(article.count)); stripped = true }
         // "local AI model" lost its article, so it takes the capital; a program's own name ("nehelper") keeps its letters
         name = stripped ? name.prefix(1).uppercased() + name.dropFirst() : Fmt.sentenceStart(name)
         // a memory card is about the whole Mac; its subject is only who uses the most

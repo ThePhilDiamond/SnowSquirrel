@@ -1,16 +1,24 @@
 import Foundation
 
 /// An app that crashes again and again (research rule 22, node N-017): a crash loop never stays up long enough to look
-/// busy, so it shows only in macOS's crash reports. Read from the reports' file names and first lines only (the app's
-/// name, its bundle ID, the time and the kind of report), never the crash details. The person's own folder is always
-/// readable; macOS's system folder only on an administrator's account (it belongs to the `_analyticsusers` group).
+/// busy, so it shows only in macOS's crash reports. Read from the reports' file names and first lines (the app's name,
+/// its bundle ID, the time and the kind of report) and, for app crashes, two lines of the rest: where the program ran
+/// from and what started it, so a card can say what a bare file name is. Nothing else in the report is used, and the path
+/// is neither shown nor kept. The person's own folder is always readable; macOS's system folder only on an
+/// administrator's account (it belongs to the `_analyticsusers` group).
 /// Mac restarts and panics are read separately, in Hardware.swift.
 public enum CrashLoops {
     public struct Crash: Equatable {
         public var app: String
         public var bundle: String?
         public var time: Date
-        public init(app: String, bundle: String?, time: Date) { self.app = app; self.bundle = bundle; self.time = time }
+        /// Where the program ran from (the report's `procPath`), only to tell a temporary program from an installed one.
+        public var path: String?
+        /// What started it (the report's `responsibleProc`).
+        public var starter: String?
+        public init(app: String, bundle: String?, time: Date, path: String? = nil, starter: String? = nil) {
+            self.app = app; self.bundle = bundle; self.time = time; self.path = path; self.starter = starter
+        }
     }
 
     public struct Loop: Equatable {
@@ -82,6 +90,44 @@ public enum CrashLoops {
 
     static let chromeForTesting = "com.google.chrome.for.testing"
 
+    /// A program that is no app: no bundle ID, run from a temporary folder, such as one a tool builds to try something.
+    /// Its file name ("fullbinc5") means nothing to a person, so its card says who started it instead. An app macOS runs
+    /// from a temporary copy (App Translocation) is still in its `.app`, so it stays an app.
+    public static func isTemporary(_ c: Crash) -> Bool {
+        guard c.bundle == nil, let p = c.path, !p.contains(".app/") else { return false }
+        return ["/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/"].contains { p.hasPrefix($0) }
+    }
+
+    /// AI coding tools, by the name macOS gives what started a program, with the name to show: they build and run
+    /// temporary programs to test their work, so those crashing is expected. Only tools whose name in a report has been
+    /// seen belong here; an editor or a terminal does not, since a person's own programs start from it too.
+    static let codingTools = ["claude": "Claude"]
+
+    /// What started a temporary program: nil when the report doesn't say, or names the program itself.
+    static func starter(_ c: Crash) -> String? {
+        guard let s = c.starter, !s.isEmpty, s != c.app else { return nil }
+        return codingTools[s.lowercased()] ?? s
+    }
+
+    /// What temporary programs are counted together by: what started them, else the program's own name, so programs
+    /// that nothing ties together are never added up.
+    static func temporaryKey(_ c: Crash) -> String { starter(c).map { "by-" + $0 } ?? "named-" + c.app }
+
+    /// The temporary programs that get a card of their own: `minimum` or more crashes under one key. The rest are
+    /// counted by name like any program (see `loops`), so splitting them by starter never hides a loop.
+    static func temporaryGroups(_ crashes: [Crash], now: Date) -> [String: [Crash]] {
+        Dictionary(grouping: recent(crashes, now: now).filter { isTemporary($0) && !isTestTool($0) }, by: temporaryKey)
+            .filter { $0.value.count >= minimum }
+    }
+
+    /// A name from a report as it may be shown: any program on this Mac can write a report, so no control or direction
+    /// characters, and no more than a name needs.
+    static func clean(_ name: String) -> String {
+        let hidden: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned]
+        return String(String.UnicodeScalarView(name.unicodeScalars.lazy.filter { !hidden.contains($0.properties.generalCategory) }.prefix(nameLimit)))
+    }
+    static let nameLimit = 80
+
     public static let folders = [NSHomeDirectory() + "/Library/Logs/DiagnosticReports", "/Library/Logs/DiagnosticReports"]
 
     /// The time in a report's header: "2026-11-17 09:15:02.00 -0800".
@@ -101,6 +147,20 @@ public enum CrashLoops {
         return Crash(app: name, bundle: (o["bundleID"] as? String).flatMap { $0.isEmpty ? nil : $0 }, time: time)
     }
 
+    /// The two lines read from below a report's header, found by their own names without reading the rest as a whole:
+    /// `"procPath" : "\/private\/tmp\/x"` and `"responsibleProc" : "claude"`, escaped as JSON.
+    public static func parseBody(_ body: String) -> (path: String?, starter: String?) {
+        func field(_ name: String) -> String? {
+            let pattern = "\"\(name)\"\\s*:\\s*(\"(?:[^\"\\\\\n]|\\\\.)*\")"
+            guard let found = body.range(of: pattern, options: .regularExpression),
+                  let quote = body[found].dropFirst(name.count + 2).firstIndex(of: "\""),
+                  let text = try? JSONSerialization.jsonObject(with: Data(body[quote..<found.upperBound].utf8), options: .fragmentsAllowed) as? String,
+                  !text.isEmpty else { return nil }
+            return text
+        }
+        return (field("procPath"), field("responsibleProc"))
+    }
+
     /// Apps with `minimum` or more crashes in the `window` before `now`, most crashes first. macOS's own (a `com.apple.`
     /// bundle ID) aren't counted: the card's advice, updating the app, is for apps you installed.
     ///
@@ -109,7 +169,8 @@ public enum CrashLoops {
     /// them, the name is counted as one, as before apps were told apart, so a real loop never goes unshown because a
     /// second app of its name crashed once.
     public static func loops(_ crashes: [Crash], now: Date) -> [Loop] {
-        let counted = recent(crashes, now: now).filter { !isTestTool($0) }
+        let apart = temporaryGroups(crashes, now: now)
+        let counted = recent(crashes, now: now).filter { !isTestTool($0) && !(isTemporary($0) && apart[temporaryKey($0)] != nil) }
         // a bundle ID as the app's own reports spell it (one spelling if they differ in case)
         var spelling: [String: String] = [:]
         for c in counted where parent(c.app) == c.app {
@@ -164,7 +225,59 @@ public enum CrashLoops {
 
     /// This Mac's crash cards: one for each app crashing in a loop, and one, calm, for test tools.
     public static func cards(_ crashes: [Crash], now: Date) -> [LiveCard] {
-        cards(loops(crashes, now: now), now: now) + testToolsCard(testTools(crashes, now: now))
+        cards(loops(crashes, now: now), now: now) + temporaryCards(crashes, now: now) + testToolsCard(testTools(crashes, now: now))
+    }
+
+    /// One card for the temporary programs each starter ran, however many file names they had: `minimum` or more crashes
+    /// between them in the `window`. An AI coding tool's are calm, since it crashes them while testing its work; others
+    /// need a look while they keep crashing.
+    public static func temporaryCards(_ crashes: [Crash], now: Date) -> [LiveCard] {
+        temporaryGroups(crashes, now: now).sorted { ($0.value.count, $0.key) > ($1.value.count, $1.key) }.map { key, group in
+            temporaryCard(key, group, now: now)
+        }
+    }
+
+    static func temporaryCard(_ key: String, _ group: [Crash], now: Date) -> LiveCard {
+        let who = group.first.flatMap(starter)
+        let names = Dictionary(grouping: group, by: \.app).sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.map(\.key)
+        let one = names.count == 1
+        let listed = names.count <= 3 ? series(names) : names.prefix(3).joined(separator: ", ") + ", and \(names.count - 3) more"
+        let file = one ? "Its file name is \(listed)." : "Their file names are \(listed)."
+        let last = group.map(\.time).max() ?? now
+        let stopped = now.timeIntervalSince(last) > stoppedAfter
+        let tool = who.map { w in codingTools.values.contains(w) } ?? false
+        let subject = tool ? "\(who ?? "")'s test programs"
+            : who.map { one ? "A program \($0) started" : "Programs \($0) started" } ?? (one ? "A temporary program" : "Temporary programs")
+        let words = CardTemplate.Reading.words("crashed \(group.count) times in the last day")
+        let reports = Fix.openApp("console", "See the crash reports", bundle: console, steps: "Choose Crash Reports.")
+        let what = one ? "It is not one of your apps: it ran from a temporary folder." : "These are not your apps: they ran from a temporary folder."
+        let card: Card
+        if tool, let who {
+            card = Card(state: .quiet, CardTemplate(subject, words, nil,
+                        evidence: ["\(who) ran them from a temporary folder, as it does to test its work. Your apps are not affected. " + file]),
+                        fixes: [reports])
+        } else if stopped {
+            card = Card(state: .quiet, CardTemplate(subject, words, nil,
+                        evidence: [what + " " + file + " It needs nothing now."]), fixes: [reports])
+        } else {
+            let advice = who.map { "If you did not expect this, quit \($0). Anything it is still running stops." }
+                ?? "macOS does not say what started \(one ? "it" : "them"). If you do not know what \(one ? "it is" : "they are"), search the web."
+            let search = who == nil ? [Card.lookUp("\(names.first ?? "") crashing on Mac", recommended: true)] : []
+            card = Card(state: .unknown, CardTemplate(subject, words, .moreThanUsual, evidence: [what + " " + file], effect: [advice]),
+                        fixes: search + [reports])
+        }
+        var c = LiveCard(id: "crash-temporary-\(key)", pid: nil, card: card, details: [])
+        c.card.names = Array(names.prefix(3))
+        c.nerdy = NerdyStuff.facts([], source: .reports,
+                                   verdict: ["Shown when programs that are not apps, run from a temporary folder by one starter, crash \(minimum) times or more between them in \(Fmt.duration(window)); calm for AI coding tools."],
+                                   card: c.card, before: [
+                                      .init("Temporary program crashes in the last 24 hours", "\(group.count)", .reports,
+                                            check: "ls -lt ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports | head -20")],
+                                   identity: ["Started by: \(who ?? "not recorded")", "File names: \(listed)"])
+        c.causeKey = c.id
+        c.displaySubject = subject
+        c.reportSubject = "temporary programs that crashed"
+        return c
     }
 
     /// A run read as one time: its first and last crash show the same time and are under a minute apart, so the night
@@ -242,8 +355,21 @@ public enum CrashLoops {
         return [c]
     }
 
+    /// How much of a report is read: enough to hold the header and the two lines wanted, which come before the threads.
+    static let readLimit = 65_536
+
+    /// A report's crash: its header, and for an app crash the two lines below it.
+    public static func parse(_ report: String) -> Crash? {
+        let parts = report.split(separator: "\n", maxSplits: 1).map(String.init)
+        guard var crash = parseHeader(parts.first ?? "") else { return nil }
+        if parts.count > 1 { (crash.path, crash.starter) = parseBody(parts[1]) }
+        crash.app = clean(crash.app); crash.starter = crash.starter.map(clean)
+        guard !crash.app.isEmpty else { return nil }
+        return crash
+    }
+
     /// This Mac's crashes in the last 24 hours, from both folders, and whether the system folder could be read. Only
-    /// files changed in the window are opened, and only their first line is read.
+    /// files changed in the window are opened.
     public static func read(now: Date = Date()) -> (crashes: [Crash], systemReadable: Bool) {
         var out: [Crash] = []
         var systemReadable = false
@@ -256,10 +382,9 @@ public enum CrashLoops {
                 guard let changed = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
                       now.timeIntervalSince(changed) <= window,
                       let h = FileHandle(forReadingAtPath: path) else { continue }
-                let head = (try? h.read(upToCount: 4096)) ?? Data()
+                let head = (try? h.read(upToCount: readLimit)) ?? Data()
                 try? h.close()
-                let first = String(decoding: head, as: UTF8.self).split(separator: "\n", maxSplits: 1).first.map(String.init) ?? ""
-                if let c = parseHeader(first) { out.append(c) }
+                if let c = parse(String(decoding: head, as: UTF8.self)) { out.append(c) }
             }
         }
         return (out, systemReadable)

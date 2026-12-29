@@ -3,7 +3,7 @@ import SnowSquirrelCore
 import Observation
 
 /// Keeps the crash-loop cards (see CrashLoops.swift) current: at launch, every 10 minutes, after each wake, and when the
-/// panel opens (at most once a minute). Listing the two crash folders and reading the first line of the day's reports
+/// panel opens (at most once a minute). Listing the two crash folders and reading the start of the day's reports
 /// takes a few hundredths of a second.
 @MainActor @Observable
 final class CrashWatch {

@@ -15,8 +15,62 @@ extension Fixture {
         (0..<n).map { CrashLoops.Crash(app: app, bundle: bundle, time: now.addingTimeInterval(-ago - Double($0) * every)) }
     }
 
-    static func crashLoopsChecks(_ now: Date) -> [(String, Bool, String)] {
+    /// `n` crashes of a made-up temporary program, one every ten minutes, the latest `ago` seconds before `now`.
+    static func temporary(_ name: String, _ n: Int, starter: String?, ago: TimeInterval = 600, now: Date,
+                          path: String = "/private/tmp/made-up") -> [CrashLoops.Crash] {
+        (0..<n).map { CrashLoops.Crash(app: name, bundle: nil, time: now.addingTimeInterval(-ago - Double($0) * 600), path: "\(path)/\(name)", starter: starter) }
+    }
+
+    static func crashTemporaryChecks(_ now: Date) -> [(String, Bool, String)] {
         var review: [(String, Bool, String)] = []
+        // the two lines below the header, unescaped; a report without them, or cut off inside one, still counts
+        let header = crashHeader("fullbinc5", bundle: "", now.addingTimeInterval(-60))
+        let body = #"{\n  "uptime" : 9,\n  "procPath" : "\/private\/tmp\/a \"b\"\/fullbinc5",\n  "responsiblePid" : 7,\n  "responsibleProc" : "claude",\n  "threads" : []}"#
+        let full = CrashLoops.parse(header + "\n" + body), bare = CrashLoops.parse(header)
+        let cut = CrashLoops.parse(header + "\n{\n  \"procPath\" : \"\\/private")
+        review.append(("crash-temporary-reads", full?.path == "/private/tmp/a \"b\"/fullbinc5" && full?.starter == "claude" && bare?.app == "fullbinc5" && bare?.path == nil
+                       && cut?.app == "fullbinc5" && cut?.path == nil, "path \(full?.path ?? "none"), started by \(full?.starter ?? "none")"))
+
+        // an AI tool's are one calm card however many names, counted together; nothing under five
+        let tool = temporary("fullbinc5", 3, starter: "claude", now: now) + temporary("sliver3bin", 2, starter: "Claude", now: now)
+        let cards = CrashLoops.cards(tool, now: now)
+        review.append(("crash-temporary-tool", cards.count == 1 && cards.first?.needsLook == false && cards.first?.card.headline == "Claude's test programs crashed 5 times in the last day."
+                       && CrashLoops.cards(Array(tool.dropLast()), now: now).isEmpty && CrashLoops.loops(tool, now: now).isEmpty,
+                       cards.map { $0.card.headline + " " + $0.card.explanation }.joined(separator: " | ")))
+
+        // another starter's need a look while they keep crashing, and are calm once they stop; no path is shown
+        let terminal = temporary("fullbinc5", 5, starter: "Terminal", now: now)
+        let going = CrashLoops.cards(terminal, now: now).first
+        let stopped = CrashLoops.cards(temporary("fullbinc5", 5, starter: "Terminal", ago: 5 * 3600, now: now), now: now).first
+        let nobody = CrashLoops.cards(temporary("run", 5, starter: "run", now: now), now: now).first
+        let words = [going, stopped, nobody].compactMap { c in c.map { $0.card.headline + " " + $0.card.explanation + " " + ($0.nerdy?.identity.joined(separator: " ") ?? "") } }
+        review.append(("crash-temporary-other", going?.needsLook == true && going?.displaySubject == "A program Terminal started" && stopped?.needsLook == false
+                       && going.map { PanelWords.short($0.card).name } == "A program Terminal started"
+                       && nobody?.displaySubject == "A temporary program" && nobody?.card.recommended?.id == "lookup" && !words.joined().contains("/private/"),
+                       words.joined(separator: " | ")))
+
+        // an app is still an app: with a bundle ID, inside a .app (run from a temporary copy), or outside a temporary folder
+        let translocated = temporary("Editor", 5, starter: "Terminal", now: now, path: "/private/var/folders/x/AppTranslocation/y/Editor.app/Contents/MacOS")
+        let installed = temporary("tool", 5, starter: "Terminal", now: now, path: "/usr/local/bin")
+        let kept = [translocated, installed].map { CrashLoops.cards($0, now: now).map(\.id) }
+        review.append(("crash-temporary-apps-stay", kept == [["crash-loop-Editor"], ["crash-loop-tool"]], "\(kept)"))
+
+        // splitting by starter, or some crashes being temporary and some not, never hides a loop; programs with no
+        // starter are not added together
+        let split = temporary("srv", 4, starter: "Terminal", now: now) + temporary("srv", 4, starter: "iTerm2", now: now)
+        let mixed = temporary("tool", 3, starter: "Terminal", now: now, path: "/opt/homebrew/bin") + temporary("tool", 2, starter: "Terminal", now: now)
+        let unrelated = ["a", "b", "c", "d", "e"].flatMap { temporary($0, 1, starter: nil, now: now) }
+        let shown = [split, mixed, unrelated].map { CrashLoops.cards($0, now: now).map(\.id) }
+        review.append(("crash-temporary-never-hidden", shown == [["crash-loop-srv"], ["crash-loop-tool"], []], "\(shown)"))
+
+        // a report's names are shown without hidden characters, and only so much of them
+        let hostile = CrashLoops.parse(crashHeader("x", bundle: "", now) + "\n{\n  \"responsibleProc\" : \"\\u202e" + String(repeating: "T", count: 200) + "\\nStarted by\",\n}")
+        review.append(("crash-temporary-names-cleaned", hostile?.starter == String(repeating: "T", count: CrashLoops.nameLimit), hostile?.starter ?? "none"))
+        return review
+    }
+
+    static func crashLoopsChecks(_ now: Date) -> [(String, Bool, String)] {
+        var review: [(String, Bool, String)] = crashTemporaryChecks(now)
         let t = now.addingTimeInterval(-3600)
         // a card's words for the review line (split out so the compiler type-checks each piece quickly)
         func cardWords(_ c: LiveCard?) -> String {
@@ -289,6 +343,9 @@ extension Fixture {
         out += CrashLoops.cards(crashes("Google Chrome for Testing", bundle: "com.google.chrome.for.testing", 79, every: 1, now: now)
                                 + crashes("coolhead-test-pixels", bundle: "", 1, every: 1, now: now).map { CrashLoops.Crash(app: $0.app, bundle: nil, time: $0.time) }, now: now)
             .map { ("crash-test-tools", $0.card) }
+        // temporary programs an AI coding tool ran, and ones something else started
+        out += CrashLoops.cards(temporary("fullbinc5", 6, starter: "claude", now: now), now: now).map { ("crash-temporary-tool", $0.card) }
+        out += CrashLoops.cards(temporary("fullbinc5", 5, starter: "Terminal", now: now), now: now).map { ("crash-temporary-other", $0.card) }
         return out
     }
 }
