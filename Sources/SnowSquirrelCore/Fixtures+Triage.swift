@@ -92,7 +92,7 @@ extension Fixture {
             let c = LiveCard.sample("c", oneClicks[oneClicks.startIndex].1)
             let fresh = Triage.plan([a, b, c], cooled: never, held: ["a", "b", "x"], heldLead: "x")
             review.append(("triage-held-lead", stays.lead?.id == "a" && ids(stays.rows) == "b" && stays.toActOn == 2
-                           && gone.lead == nil && ids(gone.rows) == "b,a" && fresh.lead == nil && ids(fresh.rows) == "b,a,c",
+                           && gone.lead == nil && ids(gone.rows) == "a,b" && fresh.lead == nil && ids(fresh.rows) == "a,b,c",
                            "held a at the top, b red: lead \(stays.lead?.id ?? "none"), rows \(ids(stays.rows)), to act on \(stays.toActOn); "
                            + "top gone: lead \(gone.lead?.id ?? "none"), rows \(ids(gone.rows)); with c new: rows \(ids(fresh.rows))"))
         } else { review.append(("triage-serious-leads", false, "fewer than two samples with a one-click recommendation")) }

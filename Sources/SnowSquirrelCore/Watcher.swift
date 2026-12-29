@@ -1028,7 +1028,7 @@ public final class Watcher {
             cooled[Watcher.key(c)] = CooledItem(key: Watcher.key(c), pid: p, start: c.start, name: name, reportSubject: c.reportSubject,
                                                 since: slowedAtFirst, before: before, after: pri, trustKey: c.trustKey)
             let change = (before != nil && pri != nil) ? " (priority \(before!) → \(pri!))" : ""
-            return .done("Slowing \(name)\(change) to keep your Mac cool. It's still working, just more slowly. Speed it up any time from the top of this panel.")
+            return .done("Slowing \(name)\(change) to keep your Mac cool. It's still working, just more slowly. Speed it up any time from this panel.")
         }
         let slowedSince = slowedAtDates()[p]       // the earliest known: a rule's first slowing, if it had one
         cooled.removeValue(forKey: Watcher.key(c))
@@ -1181,7 +1181,7 @@ public final class Watcher {
         let left = r.of - r.slowed
         return .done("Slowing \(name)'s busy tools to keep your Mac quick. They are still working, just more slowly, and so is what they start."
                      + (left > 0 ? " Snow Squirrel left \(left == 1 ? "one" : "\(left)") alone, since it may not slow \(left == 1 ? "it" : "them")." : "")
-                     + " Speed them up any time from the top of this panel.")
+                     + " Speed them up any time from this panel.")
     }
 
     /// "Run the busiest programs cooler" (see ToolsCooler.slowPrograms): each group's busy programs, `targets` by the
@@ -1216,7 +1216,7 @@ public final class Watcher {
         let left = of - slowed
         return .done("Slowing \(Fmt.list(names)). They are still working, just more slowly, and so is what they start."
                      + (left > 0 ? " Snow Squirrel left \(left == 1 ? "one" : "\(left)") alone, since it may not slow \(left == 1 ? "it" : "them")." : "")
-                     + " Speed them up any time from the top of this panel.")
+                     + " Speed them up any time from this panel.")
     }
 
     /// Changes when an app's tools start or stop running cooler, so the panel's list redraws (ToolsCooler isn't observed).

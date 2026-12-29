@@ -85,10 +85,15 @@ public enum Triage {
     /// top. They stay where they are until the panel closes, even once dealt with (Run it cooler pressed, say), so a
     /// card never moves while its note says what a press did, and nothing moves under the pointer; the panel is laid
     /// out afresh each time it opens. A card still moves up when it comes to need acting on.
-    public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: Set<String> = [], heldLead: String? = nil) -> Plan {
+    public static func plan(_ cards: [LiveCard], cooled: (LiveCard) -> Bool, held: [String] = [], heldLead: String? = nil) -> Plan {
         func belongsOnTop(_ c: LiveCard) -> Bool { needsAction(c, cooled: cooled(c)) || held.contains(c.id) }
         let act = cards.enumerated().filter { belongsOnTop($0.element) }
-            .sorted { a, b in impact(a.element) == impact(b.element) ? a.offset < b.offset : impact(b.element) < impact(a.element) }.map(\.element)
+            .sorted { a, b in
+                // what was on show keeps its place; what's new goes under it, by impact
+                let x = held.firstIndex(of: a.element.id) ?? held.count, y = held.firstIndex(of: b.element.id) ?? held.count
+                if x != y { return x < y }
+                return impact(a.element) == impact(b.element) ? a.offset < b.offset : impact(b.element) < impact(a.element)
+            }.map(\.element)
         // once the card held at the top has gone, a held row stays a row (moving it would lose its note), and the top
         // goes to a card not yet placed, if any
         let lead = act.first { $0.id == heldLead }

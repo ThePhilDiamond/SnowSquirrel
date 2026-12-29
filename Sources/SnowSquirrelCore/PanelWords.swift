@@ -40,8 +40,10 @@ public enum PanelWords {
     public static func short(_ card: Card) -> (name: String, state: String) {
         guard let t = card.template, let verdict = t.verdict else { return (firstSentence(card.headline), "") }
         var name = t.subject
-        for article in ["A ", "An ", "a ", "an "] where name.hasPrefix(article) { name = String(name.dropFirst(article.count)) }
-        name = Fmt.sentenceStart(name)
+        var stripped = false
+        for article in ["A ", "An ", "a ", "an "] where name.hasPrefix(article) { name = String(name.dropFirst(article.count)); stripped = true }
+        // "local AI model" lost its article, so it takes the capital; a program's own name ("nehelper") keeps its letters
+        name = stripped ? name.prefix(1).uppercased() + name.dropFirst() : Fmt.sentenceStart(name)
         // a memory card is about the whole Mac; its subject is only who uses the most
         switch verdict {
         case .lowOnMemory: return ("Memory almost full", name)
@@ -80,6 +82,10 @@ public enum PanelWords {
             else if !doing.contains(" ") { doing += ", which is normal" }
             return (String(s.name[..<split.lowerBound]), doing)
         }
+        if verdict == .moreThanUsual, case .words(var fact)? = t.reading {
+            for verb in ["is ", "are "] where fact.hasPrefix(verb) { fact = String(fact.dropFirst(verb.count)) }
+            return (s.name, fact)
+        }
         guard !Triage.saysAProblem(c.card), var doing = t.reading?.words else { return (s.name, s.state) }
         for verb in ["is ", "are "] where doing.hasPrefix(verb) { doing = String(doing.dropFirst(verb.count)) }
         switch verdict {
@@ -107,7 +113,7 @@ public enum PanelWords {
     static func state(_ v: CardTemplate.Verdict) -> String {
         switch v {
         case .normal: return "normal"
-        case .everythingSlower: return "slowing your Mac"
+        case .everythingSlower: return "everything is slower"
         case .normalAfterUpdate: return "normal after an update"
         case .notBusyNow: return "not busy now"
         case .waitsForYou: return "waiting for you"
@@ -126,7 +132,7 @@ public enum PanelWords {
         case .mayFail: return "may fail"
         case .needsService: return "needs a repair"
         case .normalWear: return "normal wear"
-        case .batteryDrains: return "drains while plugged in"
+        case .batteryDrains: return "battery drains while plugged in"
         case .letItCool: return "let it cool"
         case .finishAt: return "finishing"
         case .almostDone: return "almost done"
@@ -147,9 +153,11 @@ public enum PanelWords {
     public static func cost(_ f: Fix) -> String {
         if f.caution { return f.consequence }
         if slows(f) { return "Nothing is lost, and you can undo it." }
-        if let g = guided(f) { return "\(g.steps.count) short steps." }
+        if guided(f) != nil { return "Click to see the steps." }
         switch f.kind {
-        case .guide: return "Shows you how."
+        case .guide:
+            let rest = f.consequence.replacingOccurrences(of: #"^This shows [^.]*\.\s*"#, with: "", options: .regularExpression)
+            return rest.isEmpty ? "Shows you how." : rest
         default:
             return f.consequence.hasPrefix(CardTemplate.Loss.nothing.sentence) ? CardTemplate.Loss.nothing.sentence : f.consequence
         }
@@ -197,8 +205,10 @@ public enum PanelWords {
             let some = more.count == 1 ? "One other option does more" : "Some other options do more"
             let you = more.contains { $0.doer == .you }, risk = more.contains { $0.caution }
             switch (you, risk) {
-            case (true, true): out.append("\(some), but you do the steps or take a risk.")
-            case (true, false): out.append("\(some), but you do the steps.")
+            case (true, true) where r.doer != .you: out.append("\(some), but you do the steps or take a risk.")
+            case (true, false) where r.doer != .you: out.append("\(some), but you do the steps.")
+            case (true, true): out.append("\(some), but with a risk.")
+            case (true, false): break
             case (false, true): out.append("\(some), but with a risk.")
             case (false, false): break
             }
@@ -226,10 +236,10 @@ public enum PanelWords {
         guard let r = card.recommended, f.id != r.id else { return cost(f) }
         var words: String
         if !f.kind.isAction || f.result == .informs { words = "Tells you more, and does not fix it." }
-        else if f.result > r.result { words = f.doer == .you ? "Does more, but you do the steps." : "Does more." }
-        else if f.result < r.result { words = f.doer == .you ? "Does less, and you do the steps." : "Does less." }
-        else { words = f.doer == .you ? "Does about the same, but you do the steps." : "Does about the same." }
-        if f.doer == .coolHead { words += " " + f.consequence }
+        else if f.result > r.result { words = f.doer == .you && r.doer != .you ? "Does more, but you do the steps." : "Does more." }
+        else if f.result < r.result { words = f.doer == .you && r.doer != .you ? "Does less, and you do the steps." : "Does less." }
+        else { words = f.doer == .you && r.doer != .you ? "Does about the same, but you do the steps." : "Does about the same." }
+        words += " " + (guided(f) == nil ? f.consequence : cost(f))
         return words.trimmingCharacters(in: .whitespaces)
     }
 
@@ -269,12 +279,13 @@ public enum PanelWords {
 
     /// What to say `since` seconds after a press: `memory` and `stuck` say what kind of problem the card is about,
     /// `eased` that it adds heat or was made to run cooler, and `warm` whether the Mac is warm now. A card that has gone says nothing, since it is not shown.
-    public static func check(since: TimeInterval, memory: Bool, stuck: Bool, eased: Bool, warm: Bool) -> Check {
+    public static func check(since: TimeInterval, memory: Bool, stuck: Bool, eased: Bool, warm: Bool, wasWarm: Bool) -> Check {
         if since < checkAfter { return .checking }
         if memory { return .still("Memory is still almost full.") }
         if stuck { return .still("It is still stuck.") }
         if warm { return .still("Your Mac is still warm.") }
-        return eased ? .enough("Your Mac is not warm now.") : .still("It is still here.")
+        if !eased { return .still("It is still here.") }
+        return .enough(wasWarm ? "Your Mac is not warm now." : "It runs more slowly now.")
     }
 
     public static let checkingWords = "Checking if that helped…"

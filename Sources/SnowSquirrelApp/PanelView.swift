@@ -180,7 +180,7 @@ struct PanelView: View {
     var plan: Triage.Plan {
         let held = PanelFocus.shared.held(in: watcher.panelSession)
         // a card pressed lately keeps its place under Requires action until it's seen to have worked (see AfterPress)
-        return Triage.plan(shownCards, cooled: watcher.isCooled, held: held.ids.union(AfterPress.shared.holding(shownCards, watcher: watcher)),
+        return Triage.plan(shownCards, cooled: watcher.isCooled, held: held.ids + AfterPress.shared.holding(shownCards, watcher: watcher).subtracting(held.ids).sorted(),
                            heldLead: held.lead)
     }
 
@@ -313,7 +313,8 @@ struct TriageList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             heading(PanelWords.actionHeading(count: plan.toActOn))
-            if acting.isEmpty {
+            if watcher.firstLook, !acting.isEmpty { Text(PanelWords.firstLook).font(.caption).foregroundStyle(Ink.muted) }
+            if acting.isEmpty, !watcher.syncPauses.contains(where: { $0.until <= Date() }) {
                 section {
                     empty(PanelWords.emptyAction(opening: watcher.panelSession, firstLooking: watcher.firstLook),
                           watcher.firstLook ? "magnifyingglass" : "checkmark.seal")
@@ -396,30 +397,43 @@ struct TriageList: View {
 /// offer the next step (PanelWords.check), even with the panel closed and opened in between.
 @MainActor final class AfterPress {
     static let shared = AfterPress()
-    struct Record { var at: Date; var done: Set<String>; var note: String }
+    /// `items`: what Snow Squirrel was holding back just after the press; `warm`: whether the Mac was warm at it.
+    struct Record { var at: Date; var done: Set<String>; var note: String; var items: Set<String>; var warm: Bool }
     private var records: [String: Record] = [:]
 
-    func record(_ id: String) -> Record? {
-        guard let r = records[id], Date().timeIntervalSince(r.at) < PanelWords.remember else { records[id] = nil; return nil }
+    /// Forgotten after a while, and at once when anything held back at the press is let go (Speed it up, Undo).
+    func record(_ id: String, watcher: Watcher) -> Record? {
+        guard let r = records[id], Date().timeIntervalSince(r.at) < PanelWords.remember,
+              r.items.isSubset(of: AfterPress.items(watcher)) else { records[id] = nil; return nil }
         return r
     }
-    func add(_ id: String, done: String, note: String, at: Date = Date()) {
-        records[id] = Record(at: at, done: (record(id)?.done ?? []).union([done]), note: note)
+    func add(_ id: String, done: String, note: String, watcher: Watcher, at: Date = Date()) {
+        records[id] = Record(at: at, done: (record(id, watcher: watcher)?.done ?? []).union([done]), note: note,
+                             items: AfterPress.items(watcher), warm: AfterPress.warm(watcher))
     }
-    func forget(_ id: String) { records[id] = nil }
+    static func items(_ watcher: Watcher) -> Set<String> { Set(FrozenItem.all(watcher).map { "\($0.id)" }) }
+    /// What's followed up: what Snow Squirrel does that leaves the program running. A quit is not: it may be cancelled.
+    static func followsUp(_ f: Fix) -> Bool {
+        if PanelWords.slows(f) { return true }
+        if case .unloadModels = f.kind { return true }
+        return false
+    }
 
     static func check(_ c: LiveCard, _ r: Record, warm: Bool) -> PanelWords.Check {
         let slowed = c.card.fixes.contains { PanelWords.slows($0) && r.done.contains($0.doneKey) }
         return PanelWords.check(since: Date().timeIntervalSince(r.at), memory: c.causeKey == "memory",
-                                stuck: c.card.state == .stalled, eased: slowed || c.heatCause, warm: warm)
+                                stuck: c.card.state == .stalled, eased: slowed || c.heatCause, warm: warm, wasWarm: r.warm)
     }
     static func warm(_ watcher: Watcher) -> Bool {
         HardwarePage.heatTitle(thermal: RunningStrip.snapshotThermal ?? watcher.mac.thermal, partHeat: watcher.partHeat) != nil
     }
     /// The cards still waiting to be checked, or checked and still a problem.
     func holding(_ cards: [LiveCard], watcher: Watcher) -> Set<String> {
-        Set(cards.filter { c in
-            guard let r = record(c.id) else { return false }
+        // a card that has left (memory cleared, the program ended) starts afresh if it comes back
+        let here = Set(cards.map(\.id))
+        records = records.filter { here.contains($0.key) }
+        return Set(cards.filter { c in
+            guard let r = record(c.id, watcher: watcher) else { return false }
             if case .enough = AfterPress.check(c, r, warm: AfterPress.warm(watcher)) { return false }
             return true
         }.map(\.id))
@@ -474,16 +488,17 @@ final class PanelFocus: ObservableObject {
     /// read when the panel lays out its cards; belonging to one session, so a new session starts with none, whichever
     /// runs first as the panel opens. Not published: recording the places shown changes nothing on screen.
     private var heldIn = -1
-    private var heldIDs: Set<String> = []
+    private var heldIDs: [String] = []
     private var heldTop: String? = nil
-    func held(in session: Int) -> (ids: Set<String>, lead: String?) { heldIn == session ? (heldIDs, heldTop) : ([], nil) }
+    func held(in session: Int) -> (ids: [String], lead: String?) { heldIn == session ? (heldIDs, heldTop) : ([], nil) }
     /// Records what's at the top and in the rows now. A held top card that's still shown is at the top already (the
     /// layout puts it there), so the top differs from it only once it's gone: then the top is whatever is there now. A
     /// card that has left the panel (`present`: every card shown) is let go, so if it comes back (set aside for a while,
     /// say), the rules place it afresh.
     func hold(lead: String?, rows: [String], present: Set<String>, in session: Int) {
         if heldIn != session { heldIn = session; heldIDs = []; heldTop = nil }
-        heldIDs = heldIDs.intersection(present).union([lead].compactMap { $0 } + rows)
+        // the order shown, which is the order held: a card that has gone is not in it
+        heldIDs = [lead].compactMap { $0 } + rows
         heldTop = lead
     }
     /// Which card a screenshot opens: the first shown, or, with COOLHEAD_SNAPSHOT_OPEN=row or expected, the first row
@@ -633,8 +648,8 @@ struct CardView: View {
             if pending { settle(key, after: 1); return }
             guard acted, !noteFailed, pressedKey == key else { return }
             // what Snow Squirrel did itself is checked a minute on; a task of yours takes as long as you do
-            if style == .action, live.card.fixes.first(where: { $0.doneKey == key })?.doer == .coolHead {
-                AfterPress.shared.add(live.id, done: key, note: note ?? "")
+            if style == .action, let f = live.card.fixes.first(where: { $0.doneKey == key }), AfterPress.followsUp(f) {
+                AfterPress.shared.add(live.id, done: key, note: note ?? "", watcher: watcher)
                 tick += 1
             }
             withAnimation(.easeOut(duration: 0.25)) { done.insert(key); acted = false }
@@ -648,7 +663,7 @@ struct CardView: View {
         content.onAppear { presetEveryTime(); restore() }
             // draws the card again when its press is old enough to check
             .task(id: tick) {
-                guard let r = AfterPress.shared.record(live.id) else { return }
+                guard let r = AfterPress.shared.record(live.id, watcher: watcher) else { return }
                 let wait = PanelWords.checkAfter - Date().timeIntervalSince(r.at)
                 if wait > 0, (try? await Task.sleep(for: .seconds(wait + 0.5))) != nil { tick += 1 }
             }
@@ -666,7 +681,7 @@ struct CardView: View {
     /// For screenshots (COOLHEAD_SNAPSHOT_EVERY_OFFER): a card with Run it cooler as it looks just after it worked.
     func presetEveryTime() {
         guard EveryTimeOffer.snapshot, live.card.fixes.contains(where: { $0.kind == .cooler }) else { return }
-        note = "Slowing \(EveryTimeOffer.name(live)) to keep your Mac cool. It's still working, just more slowly. Speed it up any time from the top of this panel."
+        note = "Slowing \(EveryTimeOffer.name(live)) to keep your Mac cool. It's still working, just more slowly. Speed it up any time from this panel."
         noteFor = "cooler"; noteFailed = false; acted = true; presetGone()
     }
 
@@ -674,13 +689,9 @@ struct CardView: View {
     /// undone.
     func restore() {
         if let how = Snapshot.env["COOLHEAD_SNAPSHOT_AFTERPRESS"], style == .action, let r = shown.recommended {
-            AfterPress.shared.add(live.id, done: r.doneKey, note: "Done.", at: how == "checking" ? Date() : Date().addingTimeInterval(-PanelWords.checkAfter - 1))
+            AfterPress.shared.add(live.id, done: r.doneKey, note: "Done.", watcher: watcher, at: how == "checking" ? Date() : Date().addingTimeInterval(-PanelWords.checkAfter - 1))
         }
-        guard let r = AfterPress.shared.record(live.id) else { return }
-        if Snapshot.env["COOLHEAD_SNAPSHOT_AFTERPRESS"] == nil, !watcher.isCooled(live),
-           live.card.fixes.contains(where: { $0.kind == .cooler && r.done.contains($0.doneKey) }) {
-            AfterPress.shared.forget(live.id); return
-        }
+        guard let r = AfterPress.shared.record(live.id, watcher: watcher) else { return }
         done.formUnion(r.done)
         if note == nil, !r.note.isEmpty { note = r.note }
     }
@@ -756,7 +767,7 @@ struct CardView: View {
 
     var checked: PanelWords.Check? {
         _ = tick
-        return AfterPress.shared.record(live.id).map { AfterPress.check(live, $0, warm: AfterPress.warm(watcher)) }
+        return AfterPress.shared.record(live.id, watcher: watcher).map { AfterPress.check(live, $0, warm: AfterPress.warm(watcher)) }
     }
 
     /// The option on the card's face: the recommendation; none for a card that recommends nothing, nor for Run it cooler
@@ -766,12 +777,22 @@ struct CardView: View {
         return r
     }
 
+    /// The recommendation as it shows outside what's opened: not while the last press is being checked, or once it has
+    /// helped, so it's listed inside then.
+    var faceTask: Fix? {
+        guard style == .action else { return task }
+        switch checked {
+        case .checking?, .enough?: return nil
+        default: return task
+        }
+    }
+
     /// Under Requires action: what it is in a few words, the recommended option with what it costs, and why, a click away.
     var actionForm: some View {
         // red (as bad as its cause gets) or a safety matter: marked in red, and said first to VoiceOver
         let red = live.serious || live.safety
         let w = PanelWords.watching(live)
-        let words = PanelWords.line(live.card)
+        let words = w.why.isEmpty ? w.what : "\(w.what): \(w.why)"
         let mark = red ? Ink.alertText : Ink.warnText
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
@@ -807,6 +828,7 @@ struct CardView: View {
 
     /// What stays in sight whatever is folded: why a program looks suspicious, and memory that kept growing.
     @ViewBuilder var flags: some View {
+        if style == .action, !live.trusted { trustLine }
         if let flag = live.card.provenance?.flagLine {
             Text(flag).font(.caption).foregroundStyle(Ink.alertText).fixedSize(horizontal: false, vertical: true)
         }
@@ -839,7 +861,7 @@ struct CardView: View {
     /// rest, and, open, the rest.
     @ViewBuilder var face: some View {
         if let n = noteFor, !shown.fixes.contains(where: { $0.id == n }), note != nil { noteView }
-        else if AfterPress.shared.record(live.id) != nil, noteFor == nil, note != nil { noteView }
+        else if AfterPress.shared.record(live.id, watcher: watcher) != nil, noteFor == nil, note != nil { noteView }
         switch checked {
         case .checking?:
             Text(PanelWords.checkingWords).font(.callout).foregroundStyle(Ink.muted)
@@ -905,7 +927,7 @@ struct CardView: View {
             flags
             if note != nil, !shown.fixes.contains(where: { $0.id == noteFor }) { noteView }
             if brief {
-                if !open { briefPane }
+                briefPane
                 let link = shown.fixes.isEmpty ? PanelWords.numbers : PanelWords.numbersAndOptions
                 Button { focus.toggle(live.id) } label: {
                     HStack(spacing: 4) {
@@ -938,20 +960,26 @@ struct CardView: View {
     /// Always show all options, every other one with its reason), and Nerdy stuff.
     @ViewBuilder var whyPane: some View {
         let card = shown
-        let others = card.fixes.filter { $0.id != task?.id }
+        let onFace = faceTask
+        let others = card.fixes.filter { $0.id != onFace?.id }
         // with nothing recommended, the options are the point of opening it
-        let all = showAll || task == nil
+        let all = showAll || onFace == nil
         Divider()
         Text(verbose ? live.card.verboseHeadline : live.card.headline).font(.callout.weight(.medium))
             .fixedSize(horizontal: false, vertical: true)
         if copies > 1, let n = live.card.names.first {
             Text("\(copies) copies of \(n) are running; this is one.").font(.caption).foregroundStyle(Ink.muted)
         }
-        trustLine
+        if style == .action, live.trusted { trustLine }
         if task != nil, !PanelWords.why(card).isEmpty {
             Text(PanelWords.why(card)).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
-        let explanation = verbose ? live.card.verboseExplanation : live.card.explanation
+        // where the line under the button is shorter than what the option says, the whole of it is here
+        if let t = onFace, PanelWords.cost(t) != t.consequence, PanelWords.guided(t) == nil {
+            Text(ui: t.consequence).font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        // a Monitoring line's details already say the explanation, above the link
+        let explanation = style == .quiet ? "" : verbose ? live.card.verboseExplanation : live.card.explanation
         // verbose mode: the key readings from Nerdy stuff in place of the explanation, where the card has them
         if verbose, let key = live.nerdy?.key(), !key.isEmpty {
             KeyReadings(rows: key)
@@ -961,7 +989,7 @@ struct CardView: View {
         // a script or command-line tool: what it is in plain words, before the options (see Provenance)
         if let story = live.card.provenance { ProgramStory(paragraphs: story.paragraphs) }
         if all, !others.isEmpty {
-            if task != nil {
+            if onFace != nil {
                 Text(PanelWords.otherOptions.uppercased()).font(.caption.weight(.bold)).tracking(0.5).foregroundStyle(Ink.muted)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -1942,6 +1970,10 @@ extension View {
     /// while the view is shown: the two are different views, so a change would lose its state and the keyboard's place.
     @ViewBuilder func accessibilityLabel(only: Bool, _ words: String) -> some View {
         if only { accessibilityLabel(words) } else { self }
+    }
+    /// A value for VoiceOver when `only` is true, under the same condition as the label above.
+    @ViewBuilder func accessibilityValue(only: Bool, _ words: String) -> some View {
+        if only { accessibilityValue(Text(words)) } else { self }
     }
 }
 
@@ -3232,6 +3264,7 @@ struct FixRow: View {
                 } label: { tileLabel }
                 .buttonStyle(OptionStyle(recommended: recommended, yours: fix.doer == .you))
                 .accessibilityHint(hint)
+                .accessibilityValue(only: guided != nil, showingSteps ? "Open" : "Closed")
                 // compact: its name, with Caution in it, so VoiceOver says it even with hints turned off, and while it
                 // asks for its second click, what that click costs; set on `compact`, which never changes while it's
                 // shown, so the button keeps its identity, and the keyboard's place, as it arms

@@ -126,22 +126,42 @@ extension Fixture {
                 guard let g = PanelWords.guided(f) else { continue }
                 folded += 1
                 if f.doer != .you || f.caution || g.steps.count < 2 || !f.consequence.hasSuffix(g.steps.joined(separator: " ")) { steps.append("\(id): \(f.title)") }
-                if PanelWords.cost(f) != "\(g.steps.count) short steps." { steps.append("\(id) cost: \(f.title)") }
+                if PanelWords.cost(f) != "Click to see the steps." { steps.append("\(id) cost: \(f.title)") }
             }
         }
         let tab = cards.first { $0.0 == "browser-tab" }?.1.recommended.flatMap(PanelWords.guided)
         review.append(("panel-steps", steps.isEmpty && folded > 0 && tab?.open == "Open Google Chrome" && tab?.steps.count == 3,
                        "\(folded) folded; \(tab?.open ?? "none"), \(tab?.steps.count ?? 0); \(steps.prefix(5).joined(separator: " | "))"))
 
+        // every option's words are there to read: in the full list, and, for the recommended one, on the face or inside
+        var unsaid: [String] = []
+        for (id, card) in cards {
+            guard let r = card.recommended else { continue }
+            for f in card.fixes where f.id != r.id && PanelWords.guided(f) == nil && !PanelWords.beside(f, in: card).hasSuffix(f.consequence) {
+                unsaid.append("\(id): \(f.title)")
+            }
+            if case .guide = r.kind, !r.caution, !r.consequence.hasSuffix(PanelWords.cost(r)), PanelWords.cost(r) != "Shows you how." {
+                unsaid.append("\(id) face: \(r.title)")
+            }
+        }
+        review.append(("panel-nothing-unsaid", unsaid.isEmpty, unsaid.prefix(5).joined(separator: " | ")))
+
+        // a task recommended is never compared as if the others were the ones you do
+        let both = cards.filter { _, card in card.recommended?.doer == .you && PanelWords.why(card).contains("you do the steps") }.map(\.0)
+        let tiles = cards.map { PanelWords.watching(LiveCard(id: "w", pid: nil, card: $0.1, details: [])).what }
+        let lower = tiles.filter { $0.hasPrefix("local ") || $0.hasPrefix("web ") || $0.hasPrefix("background ") || $0.hasPrefix("part of") }
+        review.append(("panel-wording", both.isEmpty && lower.isEmpty, (both + lower).prefix(5).joined(separator: " | ")))
+
         // no next step before a minute is over; a warm Mac says so, and a cool one says that was enough
-        func after(_ s: TimeInterval, memory: Bool = false, stuck: Bool = false, eased: Bool = true, warm: Bool = true) -> PanelWords.Check {
-            PanelWords.check(since: s, memory: memory, stuck: stuck, eased: eased, warm: warm)
+        func after(_ s: TimeInterval, memory: Bool = false, stuck: Bool = false, eased: Bool = true, warm: Bool = true, wasWarm: Bool = true) -> PanelWords.Check {
+            PanelWords.check(since: s, memory: memory, stuck: stuck, eased: eased, warm: warm, wasWarm: wasWarm)
         }
         review.append(("panel-after-press", after(0) == .checking && after(59) == .checking && after(60) == .still("Your Mac is still warm.")
                        && after(60, warm: false) == .enough("Your Mac is not warm now.")
                        && after(60, memory: true, warm: false) == .still("Memory is still almost full.")
                        && after(60, stuck: true, warm: false) == .still("It is still stuck.")
-                       && after(60, eased: false, warm: false) == .still("It is still here."), "\(after(60))"))
+                       && after(60, eased: false, warm: false) == .still("It is still here.")
+                       && after(60, warm: false, wasWarm: false) == .enough("It runs more slowly now."), "\(after(60))"))
         return review
     }
 }
