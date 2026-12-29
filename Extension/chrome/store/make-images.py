@@ -35,7 +35,7 @@ SHOTS = [
     ("2-extensions", "protected-extensions-light.png", "protected-ext", "light", "Extensions you do not need pause for a while, then come back on by themselves.", "Nothing is removed. During a session, or when memory is very tight, they give back their memory. Password managers, blockers, VPNs, and security tools stay on."),
     ("3-protected", "protected-light.png", "held", "light", "Tabs playing sound and sites you choose stay awake.", "With access to sites, calls and unsent typing do too. Always on shows each tab it keeps loaded and why, so you choose: keep it, sleep it, or close it."),
     ("4-windows", "save-window-light.png", "windows-dialog", "light", "Done with a window for now? Save it and close it.", "Its tabs go into a bookmark folder. Reopen it later with every tab asleep, or with Chrome's own Open all."),
-    ("5-alone", "alone-dark.png", "alone", "dark", "Works on its own, or with Snow Squirrel on a computer.", "On its own, you set the Effort: how many tabs stay loaded. With Snow Squirrel Pro, tabs sleep only when memory slows your computer."),
+    ("5-alone", "alone-light.png", "alone", "light", "Works on its own, or with Snow Squirrel on a computer.", "On its own, you set the Effort: how many tabs stay loaded. With Snow Squirrel Pro, tabs sleep only when memory slows your computer."),
 ]
 
 TILE = """<!doctype html><html><head><meta charset=utf-8><style>

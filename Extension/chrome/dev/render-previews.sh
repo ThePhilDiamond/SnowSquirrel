@@ -29,7 +29,7 @@ shot "merged-dark" merged dark
 shot "held-asks-once-light" confirm light
 shot "session-ending-light" ending light
 shot "session-running-dark" session dark
-shot "alone-dark" alone dark
+shot "alone-light" alone light
 shot "settings-light" settings light
 shot "protected-extensions-light" protected-ext light
 shot "protected-extensions-dark" protected-ext dark
