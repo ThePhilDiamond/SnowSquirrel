@@ -6,7 +6,7 @@ public enum SnowSquirrel {
     public static let version = "0.24.0"
     /// The day this version was released, as CHANGELOG.md dates it (scripts/check-version.sh checks they match); shown
     /// in Settings under the version, so it's clear how old the version is.
-    public static let released = "2026-12-28"
+    public static let released = "2026-12-29"
     /// `released` in words, such as "19 November 2026".
     public static var releasedWords: String {
         let read = DateFormatter(); read.locale = Locale(identifier: "en_US_POSIX"); read.dateFormat = "yyyy-MM-dd"
