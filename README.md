@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img src="docs/images/panel-light.png" width="400" alt="The Snow Squirrel panel on a hot Mac: the top row says Running hot, 1 needs a look, and macOS is slowing your Mac a little to cool it, with gauges for Chip load at Medium, Memory at Tight, and Chip temp at 198°F; a card says a Google Chrome tab is still working hard after 1 hour, which is more than usual, and only Google Chrome knows which tab; under One click, with 2 more options folded, Run this tab cooler, tagged Helps, says it slows only that tab and can be undone, and Snow Squirrel recommends it; Do it yourself is folded to a line saying 2 options; the tools along the bottom are This Mac, Power, Network, Cleaner, Report, Trusted, and Settings">
+    <img src="docs/images/panel-light.png" width="400" alt="The Snow Squirrel panel on a hot Mac: the top row says Running hot, 1 to act on, and macOS is slowing your Mac a little to cool it, over a row reading Chip Busy, Memory Tight, and Temperature Hot, each with a bar; a card says a Google Chrome tab is still working hard after 1 hour, which is more than usual, and only Google Chrome knows which tab; under One click, with 2 more options folded, Run this tab cooler, tagged Helps, says it slows only that tab and can be undone, and Snow Squirrel recommends it; Do it yourself is folded to a line saying 2 options; the tools along the bottom are This Mac, Power, Network, Cleaner, Report, Trusted, and Settings">
   </picture>
 </p>
 
