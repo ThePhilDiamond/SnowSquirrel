@@ -1,0 +1,157 @@
+import Foundation
+
+/// Checks for why a warm Mac is warm (see WarmCause.swift): each cause only from a measurement that supports it, the
+/// line under the title and the warm card in agreement, and no flipping between causes from reading to reading.
+extension Fixture {
+    /// The warm card with a cause named, when nothing keeps the chip busy enough for its other forms.
+    static func warmCauseSamples(_ now: Date) -> [(String, Card)] { warmCauseLiveSamples(now).map { ($0.0, $0.1.card) } }
+    /// The same, as the panel shows it, so a screenshot's title doesn't count it as a job.
+    static func warmCauseLiveSamples(_ now: Date) -> [(String, LiveCard)] {
+        var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.3; m.cores = 8; m.warmCause = WarmCause.sample("app")
+        guard var lc = Watcher.warmLive(m, together: [], busiest: nil, now: now) else { return [] }
+        lc.nerdy = NerdyStuff.warm(m, card: lc.card, busiest: [], now: now)
+        return [("warm-cause-app", lc)]
+    }
+    static func warmCauseChecks(_ now: Date) -> [(String, Bool, String)] {
+        typealias R = WarmCause.Reading
+        typealias C = WarmCause
+        func group(_ name: String, _ cores: Double, app: Bool = true, macOS: Bool = false) -> Watcher.BusyGroup {
+            var g = Watcher.BusyGroup(name: name, cores: cores, macOS: macOS)
+            if app { g.app = (100, "/Applications/\(name).app") }
+            return g
+        }
+        func reading(_ groups: [Watcher.BusyGroup] = [], load: Double = 0.2, own: Double = 0, measured: Double? = nil, graphics: (name: String, share: Double)? = nil,
+                     charging: Bool = false, updating: Bool = false) -> R {
+            R(groups: groups, own: own, measured: measured ?? groups.reduce(own) { $0 + $1.cores }, cores: 8, load: load,
+              graphics: graphics, fastCharging: charging, updating: updating)
+        }
+        var out: [(String, Bool, String)] = []
+        func check(_ id: String, _ cases: [(R, C)]) {
+            let got = cases.map { C.choose($0.0) }
+            out.append((id, got == cases.map(\.1), got.map(\.line).joined(separator: " | ")))
+        }
+        let chrome = group("Google Chrome", 2.4), slack = group("Slack", 0.8), notes = group("Notes", 0.3)
+
+        // one leader: at least a core and at least half of all the chip's work, short-lived work included (the load)
+        check("warm-cause-one-app", [
+            (reading([chrome]), .app("Google Chrome")),
+            (reading([chrome, notes]), .app("Google Chrome")),
+            (reading([group("Google Chrome", 1.0)]), .app("Google Chrome")),
+            (reading([group("Google Chrome", 0.99)]), .nothing),                          // small use is never blamed
+            (reading([chrome], load: 0.62), .several(apps: false)),                        // 2.4 of 5 cores: not half
+            (reading([group("python3", 3, app: false)]), .app("python3")),
+            (reading([group("com.docker.hyperkit", 3, app: false)]), .background),
+        ])
+        // Snow Squirrel itself, which the groups leave out: said, not hidden behind another or "nothing"
+        check("warm-cause-own", [
+            (reading(own: 1.5), .app("Snow Squirrel")),
+            (reading([notes], own: 1.5), .app("Snow Squirrel")),
+            (reading(own: 0.2), .nothing),
+            (reading([chrome], own: 2.6), .app("Snow Squirrel")),
+        ])
+        // macOS's own programs count together, in plain words
+        check("warm-cause-macos", [
+            (reading([group("mds_stores", 1.1, app: false, macOS: true), group("mdworker_shared", 0.6, app: false, macOS: true)]), .macOS("Spotlight indexing your files")),
+            (reading([group("backupd", 2, app: false, macOS: true)]), .macOS("a Time Machine backup")),
+            (reading([group("nehelper", 0.6, app: false, macOS: true), group("syspolicyd", 0.6, app: false, macOS: true), group("mds", 0.3, app: false, macOS: true)]),
+             .macOS("macOS's own background work")),
+            (reading([group("nehelper", 0.5, app: false, macOS: true)]), .nothing),
+            (reading([chrome], updating: true), .update),
+        ])
+        check("warm-cause-several", [
+            (reading([group("Google Chrome", 0.9), group("Slack", 0.8)]), .several(apps: true)),
+            (reading([group("Google Chrome", 0.9), group("node", 0.8, app: false)]), .several(apps: false)),
+            (reading([group("Google Chrome", 0.7), group("Slack", 0.7)]), .nothing),       // together under 1.5 cores
+            (reading([group("A", 0.9), group("B", 0.9), group("C", 0.9)], load: 0.55), .several(apps: true)),
+            (reading(load: 0.5, measured: 0.4), .several(apps: false)),                    // busy from work too brief to see
+            (reading(load: 0.49, measured: 0.4), .nothing),
+        ])
+        // charging: only fast charging (the charging card's own threshold), behind a leader or a busy chip
+        check("warm-cause-charging", [
+            (reading(charging: true), .charging),
+            (reading([slack], charging: true), .charging),
+            (reading([group("Google Chrome", 0.9), group("Slack", 0.8)], charging: true), .charging),
+            (reading([chrome], charging: true), .app("Google Chrome")),
+            (reading(load: 0.7, measured: 1, charging: true), .several(apps: false)),
+            (reading(), .nothing),                                                         // a desktop, or not charging
+        ])
+        check("warm-cause-graphics", [
+            (reading(graphics: ("Blender", 0.8)), .app("Blender")),
+            (reading(graphics: ("Blender", 0.49)), .nothing),
+            (reading([chrome], graphics: ("Blender", 0.8)), .app("Google Chrome")),
+            (reading(graphics: ("Blender", 0.8), charging: true), .app("Blender")),
+        ])
+
+        // held: shown at once, then changed only after another has been read for 30 seconds; dropped at once when over
+        func run(_ readings: [R?], every: TimeInterval = 10) -> [C?] {
+            var hold = WarmCauseHold()
+            return readings.enumerated().map { hold.update($0.element, now: now.addingTimeInterval(Double($0.offset) * every)) }
+        }
+        let a = reading([group("Google Chrome", 2)]), b = reading([group("Xcode", 3), group("Google Chrome", 0.6)])
+        let app = C.app("Google Chrome"), xcode = C.app("Xcode")
+        let flipping = run([a, b, a, b, a, b, a, b])
+        let changed = run([a, b, b, b, b, b])
+        let blip = run([a, a, a, a, reading([group("Google Chrome", 0.6), group("Slack", 0.6)]), a])
+        // a single odd reading just as the wait ends doesn't take over
+        let odd = run([a, b, b, b, reading([group("Google Chrome", 0.6), group("Slack", 0.6)])])
+        // Chrome keeps the lead on a little less, and no longer on much less
+        let eased = run([a] + Array(repeating: reading([group("Google Chrome", 0.8)], load: 0.2, measured: 1.9), count: 5))
+        let faded = run([a] + Array(repeating: reading([group("Google Chrome", 0.6)], load: 0.2), count: 4))
+        let quit = run([a, b.dropping("Google Chrome")])
+        let unplugged = run([reading(charging: true), reading()])
+        let done = run([reading(updating: true), reading()])
+        let cooled = run([a, nil, b])
+        var slept = WarmCauseHold()
+        _ = slept.update(a, now: now)
+        let woke = slept.update(b, now: now.addingTimeInterval(3600))
+        let held = flipping == Array(repeating: app, count: 8)
+            && changed == [app, app, app, app, xcode, xcode]
+            && blip == Array(repeating: app, count: 6) && odd == Array(repeating: app, count: 5)
+            && eased == Array(repeating: app, count: 6)
+            && faded == [app, app, app, app, .nothing]
+            && quit == [app, xcode] && unplugged == [.charging, .nothing] && done == [.update, .nothing]
+            && cooled == [app, nil, xcode] && woke == xcode
+        out.append(("warm-cause-held", held, "flipping \(flipping.compactMap { $0?.line }.count), changed \(changed.map { $0?.line ?? "none" }), faded \(faded.map { $0?.line ?? "none" }), quit \(quit.map { $0?.line ?? "none" }), woke \(woke?.line ?? "none")"))
+
+        // the line under the title: only a "fair" Mac says a cause; a busier sign (memory, a hot part, stuck) still leads
+        typealias S = HardwarePage.Signs
+        func signs(_ c: C?, _ change: (inout S) -> Void = { _ in }) -> S { var s = S(); s.warmCause = c; change(&s); return s }
+        func line(_ thermal: String, _ s: S) -> String { HardwarePage.running(thermal: thermal, signs: s, fans: nil).meaning }
+        let chromeLine = "Warm, mostly from Google Chrome's work. Still at full speed."
+        let lines = line("fair", signs(app)) == chromeLine
+            && line("fair", signs(app) { $0.toWatch = 1 }) == chromeLine
+            && line("fair", signs(app) { $0.addingHeat = true }) == chromeLine
+            && line("fair", signs(.nothing)) == "Warm, but at full speed. Nothing stands out as the cause."
+            && line("fair", signs(.nothing) { $0.addingHeat = true }) == "Your Mac is warm, and something running is adding to the heat."
+            && line("fair", signs(nil)) == "Warm, but at full speed."
+            && line("fair", signs(app) { $0.memoryTight = true }) == "Your Mac is slower than it could be."
+            && line("fair", signs(app) { $0.stuck = 1 }) == "A program is not making progress."
+            && line("nominal", signs(app)) == "A normal temperature, at full speed."
+            && line("serious", signs(app)) == "macOS is slowing your Mac a little to cool it."
+            && line("critical", signs(app)).hasPrefix("macOS is slowing your Mac a lot")
+        // the icon's level is the same with or without a cause
+        let icons = [signs(app), signs(app) { $0.addingHeat = true }, signs(app) { $0.toWatch = 1 }].map { HardwarePage.running(thermal: "fair", signs: $0, fans: nil).icon }
+        out.append(("warm-cause-line", lines && icons == [0, 1, 1], "\(line("fair", signs(app))); icons \(icons)"))
+
+        // the warm card and the watcher's signs carry the same cause
+        var mac = MacState(); mac.thermal = "fair"; mac.chipLoad = 0.2; mac.cores = 8; mac.warmCause = app
+        let card = Watcher.warmLive(mac, together: [], busiest: nil, now: now)?.card
+        mac.warmCause = .nothing
+        let plain = Watcher.warmLive(mac, together: [], busiest: nil, now: now)?.card
+        let watcher = Watcher()
+        watcher.applyResults(mac, [], own: 0, ruled: [], look: (true, 0), now: now)
+        let carried = watcher.signs([]).warmCause == .nothing
+        out.append(("warm-cause-card", card?.headline.contains("mostly from Google Chrome's work") == true && plain?.headline.contains("nothing works hard") == true && carried,
+                    "\(card?.headline ?? "none"); \(plain?.headline ?? "none"); carried \(carried)"))
+        return out
+    }
+}
+
+private extension WarmCause.Reading {
+    func dropping(_ name: String) -> WarmCause.Reading {
+        var r = self
+        r.groups.removeAll { $0.name == name }
+        r.measured = r.groups.reduce(r.own) { $0 + $1.cores }
+        return r
+    }
+}
