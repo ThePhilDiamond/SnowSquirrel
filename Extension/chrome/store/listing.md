@@ -35,7 +35,7 @@ What it does
 • Pauses extensions you do not need, during a session or, with Snow Squirrel Pro, when memory is very tight, then turns them back on for you. Essentials such as password managers and security tools stay on by default, and you can switch any extension on or off at any time. One that runs on every site is listed first, since it adds memory to every tab. Pausing is off until you turn it on.
 
 Works on its own, or with Snow Squirrel
-Snow Squirrel is a Mac app that says why your computer is running hot or slow. Linking the two is part of Snow Squirrel Pro, which is in testing and not yet on sale. Linked, the extension's Auto level puts tabs to sleep only when memory slows your Mac, so they reload less; its toolbar icon shows how tight memory is; and Snow Squirrel's advice can act in Chrome with one click. Without it, the extension works on its own at the level you choose.
+Snow Squirrel is a Mac app that says why your computer is running hot or slow. Linking the two is part of Snow Squirrel Pro, which is in testing and not yet on sale. Linked, the extension's Auto level puts tabs to sleep only when memory slows your computer, so they reload less; its toolbar icon shows how tight memory is; and Snow Squirrel's advice can act in Chrome with one click. Without it, the extension works on its own at the level you choose.
 
 Private
 Everything stays on your computer. There's no account, no analytics, and no ads, and the extension itself sends nothing over the internet.

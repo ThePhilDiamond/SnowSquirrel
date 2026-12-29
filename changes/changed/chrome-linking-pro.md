@@ -1,1 +1,1 @@
-- Snow Squirrel for Chrome now says that Auto and linking to your Mac need Snow Squirrel Pro.
+- Snow Squirrel for Chrome now says that Auto and linking to your computer need Snow Squirrel Pro.
