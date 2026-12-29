@@ -117,7 +117,7 @@ On This Mac, verbose mode adds the figures that nothing can be done about: what 
 
 ## Terms footer
 
-A word a reader may mix up is defined once, in one visible line with ⓘ under the cards that use it, never on a card. So far there's one: memory and storage ("Memory is where apps and programs work. Storage is where your files are kept."), brought up by either word. A term joins the list only when a card uses it and a reader is likely to confuse it.
+A word a reader may mix up is defined once, in one visible line with ⓘ inside an opened card that uses it, never on a closed card. So far there's one: memory and storage ("Memory is where apps and programs work. Storage is where your files are kept."), brought up by either word. A term joins the list only when a card uses it and a reader is likely to confuse it.
 
 ## What the selftest checks
 

@@ -360,7 +360,7 @@ public enum MemoryAdvice {
         if lowDisk(s), let d = s.diskFreeBytes {
             t += " Your storage is also nearly full, with \(diskGB(d)) free, which leaves less room for that."
         }
-        // what memory and storage are is said in the terms footer under the cards (CardTemplate.terms), not here
+        // what memory and storage are is said in the terms footer of the opened card (CardTemplate.terms), not here
         return t
     }
 

@@ -31,7 +31,7 @@ public struct CardTemplate: Equatable {
         self.verdictFirst = verdictFirst
     }
 
-    /// A word a reader may not know, defined once in the terms footer under the cards: one visible line that names
+    /// A word a reader may not know, defined once in the terms footer inside an opened card: one visible line that names
     /// it, under every card on screen, however many use it, so no card carries the definition itself: a standard place
     /// to explain terms. A term joins the list only when a card uses it and a reader is likely to confuse it.
     public struct Term: Equatable {
