@@ -119,6 +119,10 @@ extension Fixture {
             && yours.fixes.map(\.id) == ["remove", "share"] && yours.recommended?.kind == .stopAndTrash([qtopProgram, qtopItem.plist], qtopItem.plist)
             && system.recommended?.id == "loginitems" && !system.fixes.contains { $0.interrupts }
             && text(yours).contains("com.apple.qtop starts qtop from your LaunchAgents folder without")
+        // the list's heading differs from one macOS to the next, so the step says what is in it
+        let systemSteps: [String] = { if case .guide(let s)? = system.recommended?.kind { return s }; return [] }()
+        let listStep = "In the list of apps that run in the background, find the item for qtop and turn it off."
+        review.append(("disguise-login-items-step", systemSteps.contains(listStep), systemSteps.joined(separator: " | ")))
         review.append(("disguise-apple-label", r6, text(yours) + " Options: \(yours.fixes.map(\.id)); system's: \(system.fixes.map(\.id))"))
 
         // every finding's card: a verdict, the one disclaimer, advice as the recommended option; at most 40 words; never
