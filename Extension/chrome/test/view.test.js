@@ -46,7 +46,7 @@ test('alone on a Mac: says so, offers Snow Squirrel, and Auto is unavailable wit
   assert.match(v.notice.text, /Have Snow Squirrel Pro already\? In its Settings, press Set up beside Snow Squirrel for Chrome\.$/);
   const auto = v.levels.options.find((o) => o.id === 'auto');
   assert.equal(auto.disabled, true);
-  assert.equal(v.levels.needs, 'Auto needs Snow Squirrel Pro, which knows when memory slows your Mac.');
+  assert.equal(v.levels.needs, 'Auto needs Snow Squirrel Pro, which knows when memory slows your computer.');
 });
 
 test('alone because Snow Squirrel is closed: says to open it, offers no download', () => {
