@@ -1046,10 +1046,16 @@ struct CardView: View {
     /// One option, with what happened under it once pressed; `compact` on a card's face (see FixRow.compact).
     @ViewBuilder func row(_ f: Fix, compact: Bool = false, under: String? = nil) -> some View {
         let card = shown
-        FixRow(fix: f, cooled: watcher.isCooled(live), betterThanRecommended: card.betterThanRecommended.contains { $0.id == f.id },
-               why: f.recommended ? card.why : nil, compact: compact, under: under,
-               run: { act($0) }, runUntil: { act($0, until: $1) }, runLimit: { act($0, level: $1) })
-            .disabled(acted)    // one press finished, its option gone, before the next
+        // making room has two ways, one of them part of Pro: tabs rather than one button (see StorageChoice)
+        if StorageChoice.applies(to: f) {
+            StorageTabs(fix: f, run: { act($0) })
+                .disabled(acted)
+        } else {
+            FixRow(fix: f, cooled: watcher.isCooled(live), betterThanRecommended: card.betterThanRecommended.contains { $0.id == f.id },
+                   why: f.recommended ? card.why : nil, compact: compact, under: under,
+                   run: { act($0) }, runUntil: { act($0, until: $1) }, runLimit: { act($0, level: $1) })
+                .disabled(acted)    // one press finished, its option gone, before the next
+        }
         if noteFor == f.id { noteView }
     }
 
