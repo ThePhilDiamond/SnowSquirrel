@@ -32,7 +32,7 @@ test('a pause request or a session turns nothing off unless Pause extensions is 
   await ch.store.save({ restEnabled: true });
   const fine = await ch.answerLinkRequest({ action: 'restExtensions' });
   assert.deepEqual([fine.ok, fine.count, calls.length], [false, 0, 0]);
-  assert.match(fine.done, /^Your Mac's memory is not full now/);
+  assert.match(fine.done, /^Your computer's memory is not full now/);
   assert.equal((await ch.store.load()).rest.memory, false);
 
   await ch.store.save({ auto: { mode: 'veryTight', fineSince: null } });

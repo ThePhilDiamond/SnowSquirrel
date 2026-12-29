@@ -40,7 +40,7 @@ test('the requests from Snow Squirrel that sleep, fold, reload, and open say wha
   // the extensions list: a sentence, never an empty note on Snow Squirrel's card
   const list = await ch.answerLinkRequest({ action: 'openExtensionsList' });
   assert.equal(list.ok, true);
-  assert.equal(list.done, 'Opened the list of extensions in Snow Squirrel for Chrome, where you choose which pause during a session, or when your Mac\'s memory is full.');
+  assert.equal(list.done, 'Opened the list of extensions in Snow Squirrel for Chrome, where you choose which pause during a session, or when your computer\'s memory is full.');
 
   // fold with no groups at all: says there are none, not that each was used today
   const none = await ch.answerLinkRequest({ action: 'hideUnusedGroups' });

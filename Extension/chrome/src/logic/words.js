@@ -57,7 +57,7 @@ export const COOL_HEAD_URL = 'https://github.com/ThePhilDiamond/SnowSquirrel';
 export const MEMORY_TITLE = {
   fine: 'Memory is fine',
   tight: 'Memory is tight',
-  slowed: 'Memory is slowing your Mac',
+  slowed: 'Memory is slowing your computer',
   veryTight: 'Memory is very tight',
 };
 export const LINKED_WAITING_TITLE = 'Working with Snow Squirrel';
@@ -67,7 +67,7 @@ export const LINK_TEXT = {
   notRunning: "Snow Squirrel is not open",
   notLinked: 'Not linked to Snow Squirrel',
 };
-export const ALONE_LINE_MAC = "It cannot see your Mac's memory, so tabs sleep by the level you choose.";
+export const ALONE_LINE_MAC = "It cannot see your computer's memory, so tabs sleep by the level you choose.";
 
 export function asleepLine(n) {
   if (n === 0) return 'No tabs asleep right now.';
@@ -79,10 +79,10 @@ export function freeLine(availableBytes, capacityBytes) {
   return `About ${formatGigabytes(availableBytes)} of ${formatGigabytes(capacityBytes)} free, by Chrome's count.`;
 }
 
-export const NOTICE_NOT_LINKED = 'With Snow Squirrel, a free Mac app, tabs sleep only when memory slows your Mac, so they reload less.';
+export const NOTICE_NOT_LINKED = 'With Snow Squirrel Pro, tabs sleep only when memory slows your computer, so they reload less.';
 // for people who have Snow Squirrel but have not linked it: the link is set up from Snow Squirrel's side
-export const NOTICE_HAVE_IT = 'Have Snow Squirrel already? In its Settings, press Set up beside Snow Squirrel for Chrome.';
-export const NOTICE_NOT_RUNNING = 'Open Snow Squirrel from your Applications folder, and tabs sleep only when memory slows your Mac, so they reload less.';
+export const NOTICE_HAVE_IT = 'Have Snow Squirrel Pro already? In its Settings, press Set up beside Snow Squirrel for Chrome.';
+export const NOTICE_NOT_RUNNING = 'Open Snow Squirrel from your Applications folder, and tabs sleep only when memory slows your computer, so they reload less.';
 export const GET_COOL_HEAD = 'Get Snow Squirrel';
 export const GET_COOL_HEAD_LABEL = 'Get Snow Squirrel, opens its website in a new tab';
 
@@ -91,7 +91,7 @@ export const LEVEL_NAME = { auto: 'Auto', light: 'Light', balanced: 'Balanced', 
 export const LEVEL_LABEL = 'Effort';
 // One line each, under its name in the Effort choices.
 export const LEVEL_SHORT = {
-  auto: 'Tabs sleep only when Snow Squirrel says memory is slowing your Mac.',
+  auto: 'Tabs sleep only when Snow Squirrel says memory is slowing your computer.',
   light: 'Your 5 most used tabs stay loaded; others sleep after you leave them.',
   balanced: 'Your 3 most used tabs stay loaded; others sleep after you leave them.',
   focus: "Only the tab you're on stays loaded; others sleep after you leave them.",
@@ -99,7 +99,7 @@ export const LEVEL_SHORT = {
 // One line each, under the Effort bar, for the level chosen or the one under the pointer; the full line above is the
 // level's tooltip.
 export const LEVEL_BAR = {
-  auto: 'Tabs sleep only when your Mac is short of memory.',
+  auto: 'Tabs sleep only when your computer is short of memory.',
   light: 'Your 5 most used tabs stay loaded; others sleep.',
   balanced: 'Your 3 most used tabs stay loaded; others sleep.',
   focus: "Only the tab you're on stays loaded; others sleep.",
@@ -120,22 +120,22 @@ export function levelLine(level, o = {}) {
     case 'auto':
       if (!linked) return 'Auto is waiting for Snow Squirrel, so nothing sleeps on its own for now. Choose another level to sleep tabs without it.';
       if (!coolHeadAuto) return "Auto is off in Snow Squirrel's settings, so nothing sleeps on its own. Turn it on there, or choose another level here.";
-      if (autoMode === 'slowed') return "Auto: memory is slowing your Mac, so tabs you have not used for 30 minutes are going to sleep, oldest first.";
+      if (autoMode === 'slowed') return "Auto: memory is slowing your computer, so tabs you have not used for 30 minutes are going to sleep, oldest first.";
       if (autoMode === 'veryTight') return "Auto: memory is very tight, so tabs you have not used for 5 minutes are going to sleep, oldest first.";
-      return "Auto: nothing sleeps while memory is fine. When memory slows your Mac, tabs you have not used for 30 minutes sleep, oldest first.";
+      return "Auto: nothing sleeps while memory is fine. When memory slows your computer, tabs you have not used for 30 minutes sleep, oldest first.";
     case 'light': return `Light: your 5 most used tabs stay loaded. ${leaving(delayMs)}`;
     case 'balanced': return `Balanced: your 3 most used tabs stay loaded. ${leaving(delayMs)}`;
     case 'focus': return `Focus: only the tab you're on stays loaded. ${leaving(delayMs)}`;
     default: return '';
   }
 }
-export const AUTO_NEEDS = 'Auto needs Snow Squirrel, which knows when memory slows your Mac.';
+export const AUTO_NEEDS = 'Auto needs Snow Squirrel Pro, which knows when memory slows your computer.';
 
 // ---- held in memory ----
 export const PROTECTED = 'Always on';
 export const PROTECTED_TABS = 'Tabs';
-export const PAUSE_OFF = 'Pausing extensions is off in Snow Squirrel for Chrome, so every extension stays on. Turn it on in its Settings to choose which pause when your Mac\'s memory is full.';
-export const PAUSE_NOT_NEEDED = 'Your Mac\'s memory is not full now, so every extension stays on.';
+export const PAUSE_OFF = 'Pausing extensions is off in Snow Squirrel for Chrome, so every extension stays on. Turn it on in its Settings to choose which pause when your computer\'s memory is full.';
+export const PAUSE_NOT_NEEDED = 'Your computer\'s memory is not full now, so every extension stays on.';
 export const PAUSE_ALLOW = 'Allow';
 export const OPEN_SETTINGS = 'Open Settings';
 // The pill under the band's title that goes back home from a tool, saying what waits there, as Snow Squirrel's does.
@@ -347,7 +347,7 @@ export function recommendedLabel(label) { return `Recommended: ${label}`; }
 
 // ---- Settings: working with Snow Squirrel ----
 export const COOL_HEAD_TITLE = 'Snow Squirrel';
-export const COOL_HEAD_LINE = "Auto follows what Snow Squirrel says about your Mac's memory, and Snow Squirrel shows how many tabs are asleep.";
+export const COOL_HEAD_LINE = "Auto follows what Snow Squirrel says about your computer's memory, and Snow Squirrel shows how many tabs are asleep.";
 
 export function sessionTitle(inSession, asleep) {
   return `In session: ${plural(inSession, 'tab')}. ${asleep} ${asleep === 1 ? 'other' : 'others'} asleep.`;
@@ -384,7 +384,7 @@ export const DONE = {
   dupsFailed: 'Chrome did not close the duplicates, so nothing changed.',
   noGroups: 'No tab groups are open, so there was nothing to fold.',
   offlineHeld: 'Chrome is offline, so no tabs were put to sleep: they could not reload until you are back online. You can change this in Snow Squirrel for Chrome\'s Settings, under Offline.',
-  openedExtensions: 'Opened the list of extensions in Snow Squirrel for Chrome, where you choose which pause during a session, or when your Mac\'s memory is full.',
+  openedExtensions: 'Opened the list of extensions in Snow Squirrel for Chrome, where you choose which pause during a session, or when your computer\'s memory is full.',
   sessionOffline: 'Chrome is offline, so the session did not start: its other tabs would sleep and could not reload until you are back online. You can change this in Snow Squirrel for Chrome\'s Settings, under Offline.',
   offlineNoReload: 'Chrome is offline, so no tabs were reloaded: they could not load again until you are back online. You can change this in Snow Squirrel for Chrome\'s Settings, under Offline.',
   foldedGroups: (g, t) => (g === 0
@@ -536,7 +536,7 @@ export const SETUP_STEPS = [
   ['Review your tabs', 'Click its icon to see which tabs are asleep, wake one, or keep one awake.'],
   ['Set the effort', 'Balanced, where it starts, keeps your 3 most used tabs loaded; the rest sleep 30 seconds after you leave them.'],
 ];
-export const SETUP_STEP_MAC = ['Link to the Mac app', 'With Snow Squirrel, the free Mac app, open, choose Auto: tabs sleep only when memory slows your Mac.'];
+export const SETUP_STEP_MAC = ['Link to the app', 'With Snow Squirrel Pro open on your computer, choose Auto: tabs sleep only when memory slows your computer.'];
 export const setupStep = (n) => `Step ${n}`;
 export const SETUP_OPTIONAL = 'optional';
 export const SETUP_OPTIONAL_TAG = 'Optional';
