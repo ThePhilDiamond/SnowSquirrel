@@ -1,10 +1,29 @@
 import Foundation
 
-/// Settings' two tabs: General, what Snow Squirrel does, and Look, how it looks (drawn by SnowSquirrelApp's SettingsView.swift).
+/// Settings' tabs: General, what Snow Squirrel does, Look, how it looks, and Pro, which only a build that fills it has
+/// (ProTabUnit); drawn by SnowSquirrelApp's SettingsView.swift.
 public enum SettingsTab: String, CaseIterable, Sendable {
-    case general, look
-    public var name: String { self == .general ? "General" : "Look" }
-    public var symbol: String { self == .general ? "gearshape" : "circle.lefthalf.filled" }
+    case general, look, pro
+    public var name: String {
+        switch self {
+        case .general: return "General"
+        case .look: return "Look"
+        case .pro: return "Pro"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .look: return "circle.lefthalf.filled"
+        case .pro: return "star"
+        }
+    }
+
+    /// The tabs shown: Pro only when a unit fills it.
+    public static func shown(pro: Bool) -> [SettingsTab] { allCases.filter { $0 != .pro || pro } }
+
+    /// The tab to draw when `self` is asked for: General in place of one that isn't shown.
+    public func orGeneral(pro: Bool) -> SettingsTab { SettingsTab.shown(pro: pro).contains(self) ? self : .general }
 }
 
 /// Whether Settings is open in the panel, and on which tab, kept here so the selftest can check the rule
@@ -22,4 +41,10 @@ public struct SettingsPage: Equatable, Sendable {
     public var tab = SettingsTab.general
 
     public init() {}
+
+    /// Opens Settings on a tab, for a button that leads to it; closing and opening again is back on General, as ever.
+    public mutating func open(on tab: SettingsTab) {
+        isOpen = true
+        self.tab = tab
+    }
 }

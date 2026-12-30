@@ -1,5 +1,5 @@
 import AppKit
-import SnowSquirrelCore
+@_spi(SnowSquirrelEditions) import SnowSquirrelCore
 import SwiftUI
 
 struct PanelView: View {
@@ -82,6 +82,8 @@ struct PanelView: View {
             // scrolls once it is taller than the limit
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    // what a unit puts first (see PanelCardUnit); nothing in the free build
+                    ForEach(PanelCards.units, id: \.id) { $0.panelCard() }
                     // screenshots can show the welcome beside made-up cards (COOLHEAD_SNAPSHOT_WELCOME)
                     if showsWelcome {
                         WelcomeCard { Whimsy.markDecided(); welcomed = true; WhatsNew.markSeen() }
@@ -928,19 +930,20 @@ struct CardView: View {
             if note != nil, !shown.fixes.contains(where: { $0.id == noteFor }) { noteView }
             if brief {
                 briefPane
-                let link = shown.fixes.isEmpty ? PanelWords.numbers : PanelWords.numbersAndOptions
-                Button { focus.toggle(live.id) } label: {
-                    HStack(spacing: 4) {
-                        Text(link)
-                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                if let link = PanelWords.monitoringLink(live, card: shown, copies: copies) {
+                    Button { focus.toggle(live.id) } label: {
+                        HStack(spacing: 4) {
+                            Text(link)
+                            Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+                        }
+                        .font(.callout.weight(.semibold)).foregroundStyle(Ink.accentText)
+                        .contentShape(Rectangle())
                     }
-                    .font(.callout.weight(.semibold)).foregroundStyle(Ink.accentText)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(link) \(what)")
+                    .accessibilityValue(open ? "Open" : "Closed")
+                    if open { recommendedOption; whyPane }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(link) \(what)")
-                .accessibilityValue(open ? "Open" : "Closed")
-                if open { recommendedOption; whyPane }
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -951,8 +954,7 @@ struct CardView: View {
     /// What a Monitoring line's details say before anyone asks for more.
     @ViewBuilder var briefPane: some View {
         trustLine
-        let explanation = verbose ? live.card.verboseExplanation : live.card.explanation
-        Text(explanation.isEmpty ? live.card.headline : explanation).font(.callout).foregroundStyle(Ink.text)
+        Text(PanelWords.detail(live, verbose: verbose)).font(.callout).foregroundStyle(Ink.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -964,9 +966,11 @@ struct CardView: View {
         let others = card.fixes.filter { $0.id != onFace?.id }
         // with nothing recommended, the options are the point of opening it
         let all = showAll || onFace == nil
-        Divider()
-        Text(verbose ? live.card.verboseHeadline : live.card.headline).font(.callout.weight(.medium))
-            .fixedSize(horizontal: false, vertical: true)
+        // on a Monitoring line the headline has been said, so neither it nor the rule over it
+        if let headline = PanelWords.openedHeadline(live.card, monitoring: style == .quiet, verbose: verbose) {
+            Divider()
+            Text(headline).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        }
         if copies > 1, let n = live.card.names.first {
             Text("\(copies) copies of \(n) are running; this is one.").font(.caption).foregroundStyle(Ink.muted)
         }
@@ -975,13 +979,13 @@ struct CardView: View {
             Text(PanelWords.why(card)).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
         // where the line under the button is shorter than what the option says, the whole of it is here
-        if let t = onFace, PanelWords.cost(t) != t.consequence, PanelWords.guided(t) == nil {
-            Text(ui: t.consequence).font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+        if let whole = onFace.flatMap(PanelWords.whole) {
+            Text(ui: whole).font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
         }
         // a Monitoring line's details already say the explanation, above the link
         let explanation = style == .quiet ? "" : verbose ? live.card.verboseExplanation : live.card.explanation
-        // verbose mode: the key readings from Nerdy stuff in place of the explanation, where the card has them
-        if verbose, let key = live.nerdy?.key(), !key.isEmpty {
+        // a Monitoring line's Numbers, and verbose mode: the key readings from Nerdy stuff, where the card has them
+        if style == .quiet || verbose, let key = live.nerdy?.key(), !key.isEmpty {
             KeyReadings(rows: key)
         } else if !explanation.isEmpty {
             Text(explanation).font(.callout).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)

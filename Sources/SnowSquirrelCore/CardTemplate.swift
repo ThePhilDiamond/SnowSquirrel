@@ -407,7 +407,8 @@ public struct CardTemplate: Equatable {
         let sentences = split(c.explanation)
         if sentences.count > 3 { out.append("explanation: \(sentences.count) sentences, more than 3") }
         // "This" begins an option's consequence, where it is the option; in the explanation it would be unclear
-        for s in sentences where s.hasPrefix("This ") {
+        // "This is normal." alone is clear: the verdict's own words (the owner, 30 December 2026)
+        for s in sentences where s.hasPrefix("This ") && s != "This is normal." {
             out.append("explanation: a sentence starts with This (\(s.prefix(30)))")
         }
         // names masked, macOS's own "Service Recommended" kept, curly apostrophes straightened

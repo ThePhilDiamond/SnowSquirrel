@@ -1,0 +1,1 @@
+- When your Mac is warm and still at full speed, the line at the top now says why where Snow Squirrel can tell: one app's work, several apps at once, macOS's own tasks, or charging. When none of these stands out, it says so.

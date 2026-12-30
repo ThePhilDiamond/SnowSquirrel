@@ -6,9 +6,14 @@ extension Fixture {
     static func settingsPageChecks(_ now: Date) -> [(String, Bool, String)] {
         var review: [(String, Bool, String)] = []
 
-        // the two tabs, General first (the page's top left corner is square under the first tab)
-        review.append(("settings-tabs", SettingsTab.allCases.map(\.name) == ["General", "Look"] && SettingsTab.allCases.first == .general,
-                       SettingsTab.allCases.map(\.name).joined(separator: ", ")))
+        // General first (the page's top left corner is square under the first tab); Pro only where a unit fills it, and
+        // asked for without one (a screenshot setting), General is drawn
+        let free = SettingsTab.shown(pro: false), with = SettingsTab.shown(pro: true)
+        review.append(("settings-tabs", free.map(\.name) == ["General", "Look"] && with.map(\.name) == ["General", "Look", "Pro"]
+                       && SettingsTab.allCases.first == .general,
+                       "without Pro's unit \(free.map(\.name).joined(separator: ", ")); with \(with.map(\.name).joined(separator: ", "))"))
+        review.append(("settings-pro-tab-needs-unit", SettingsTab.pro.orGeneral(pro: false) == .general && SettingsTab.pro.orGeneral(pro: true) == .pro
+                       && SettingsTab.look.orGeneral(pro: false) == .look, "pro without a unit draws \(SettingsTab.pro.orGeneral(pro: false).rawValue)"))
 
         // within one opening: Look, once picked, stays open; setting open again while open changes nothing
         var page = SettingsPage()
@@ -38,6 +43,17 @@ extension Fixture {
         page.tab = .look
         page.isOpen = true
         seen.append("picked while closed: \(page.tab.rawValue)")
+        // a button that leads to the Pro tab lands on it from closed or already open, and the next opening is General
+        var led = SettingsPage()
+        led.open(on: .pro)
+        let fromClosed = led.tab
+        led.tab = .look
+        led.open(on: .pro)
+        let fromOpen = led.tab
+        led.isOpen = false
+        led.isOpen = true
+        review.append(("settings-opens-on-pro", fromClosed == .pro && fromOpen == .pro && led.tab == .general,
+                       "closed \(fromClosed.rawValue), open \(fromOpen.rawValue), next \(led.tab.rawValue)"))
         review.append(("settings-opens-on-general", seen.allSatisfy { $0.hasSuffix("general") }, seen.joined(separator: "; ")))
         return review
     }

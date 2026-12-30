@@ -372,6 +372,8 @@ struct RunningStrip: View {
         }
         var signs = watcher.signs(cards)
         signs.cardsInView = cardsInView
+        // a screenshot's cause is made up, never this Mac's
+        if snapshot != nil || PanelView.limitedSnapshot { signs.warmCause = WarmCause.sample(Snapshot.env["COOLHEAD_SNAPSHOT_CAUSE"]) }
         return HardwarePage.running(thermal: RunningStrip.snapshotThermal ?? watcher.mac.thermal, signs: signs, fans: fans)
     }
     /// The three readings: chip, memory, and the heat of the part nearest its own limit.

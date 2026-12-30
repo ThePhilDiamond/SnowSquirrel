@@ -186,6 +186,8 @@ public enum HardwarePage {
         /// The battery's or drive's own heat, warm or hot (see `partHeat(batteryC:charging:driveC:)`). Heat is a safety
         /// matter, so it counts whether or not its card is on the list.
         public var partHeat: PartHeat? = nil
+        /// Why the Mac is warm (see `WarmCause`): read only on a "fair" Mac; nil before a reading.
+        public var warmCause: WarmCause? = nil
         public init(stuck: Int = 0, memoryCritical: Bool = false, memoryTight: Bool = false, addingHeat: Bool = false,
                     toWatch: Int = 0, resumeSync: Bool = false) {
             self.stuck = stuck; self.memoryCritical = memoryCritical; self.memoryTight = memoryTight
@@ -204,7 +206,9 @@ public enum HardwarePage {
             case nil: return nil
             }
         }()
-        let speed = thermal == "fair" ? "Warm, but at full speed" : "A normal temperature, at full speed"
+        // a warm chip still at full speed says why, where it has been read (see WarmCause)
+        let cause = thermal == "fair" ? signs.warmCause : nil
+        let speed = cause?.line ?? (thermal == "fair" ? "Warm, but at full speed." : "A normal temperature, at full speed.")
         // each sentence names what it's about: "your Mac", never a bare "it", which left "macOS is slowing it" unclear
         // severe first: in flames. Each says the cause, never where the cards are: the title counts them, and with a
         // tool open the pill goes back to them
@@ -225,13 +229,14 @@ public enum HardwarePage {
             if thermal == "serious" { return (1, "macOS is slowing your Mac a little to cool it.") }
             if signs.memoryTight { return (1, signs.cardsInView ? "Your Mac is slower than it could be." : "Apps and programs are using almost all of your Mac's memory, so it is slower than it could be.") }
             if let p = signs.partHeat, p.level == 1 { return (1, "The \(p.part) is warm.") }
-            if signs.addingHeat { return (1, "Your Mac is warm, and something running is adding to the heat.") }
+            // with a card adding to the heat, a named cause says more; "nothing stands out" would contradict the card
+            if signs.addingHeat { return (1, cause.flatMap { $0 == .nothing ? nil : $0.line } ?? "Your Mac is warm, and something running is adding to the heat.") }
             // cards that need a look melt the snowflake, but the row doesn't point at them: the title already counts them, and with
             // a tool open the pill ("2 fixes recommended") goes back to them, so saying it here too would repeat the pill
-            if signs.toWatch > 0 { return (1, speed + ".") }
+            if signs.toWatch > 0 { return (1, speed) }
             if signs.resumeSync { return (1, "It's time to resume syncing.") }
             // nothing slowing it and nothing to act on: whole, even when it's warm
-            return (0, speed + ".")
+            return (0, speed)
         }()
         return Running(icon: icon, meaning: meaning, fans: fanText)
     }
