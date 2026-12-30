@@ -22,7 +22,7 @@ public enum SlowedScan {
     }
 
     /// Whether the program at `path` is one of macOS's own background programs. The apps that come with macOS
-    /// (Mail, Music, Safari) are not: a person knows them by name. Nor are its command-line tools, which a person runs.
+    /// (Mail, Music, Safari) are not: a person knows them by name. Nor are the command-line tools in /bin and /usr/bin, which a person runs.
     public static func isMacOSBackground(_ path: String) -> Bool {
         if path.contains("/System/Applications/") || path.contains("/CoreServices/Finder.app/") { return false }
         return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) }

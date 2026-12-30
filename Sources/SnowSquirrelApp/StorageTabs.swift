@@ -53,7 +53,8 @@ struct StorageTabs: View {
             // a screenshot shows made-up data only, never what is on this Mac
             guard !PanelView.sampleSnapshot, !StorageSpace.cleanerSnapshot, let unit = CleanerPage.unit else { return }
             found = await unit.clearableBytes()
-            StorageTabs.lastFound = found
+            // a look that was cancelled says nothing, so the last amount stands
+            if let found { StorageTabs.lastFound = found }
         }
     }
 

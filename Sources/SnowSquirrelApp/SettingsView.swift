@@ -84,7 +84,9 @@ struct SettingsView: View {
                             if MaintenanceOffer.offered {
                                 Divider()
                                 SettingSwitch(title: MaintenanceOffer.settingTitle, detail: MaintenanceOffer.settingDetail,
-                                              on: Binding(get: { !maintenanceDismissed }, set: { maintenanceDismissed = !$0 }))
+                                              on: Binding(get: { !maintenanceDismissed },
+                                                            // their choice stands: a first check seen later does not undo it
+                                                            set: { maintenanceDismissed = !$0; UserDefaults.standard.set(true, forKey: MaintenanceOffer.seenKey) }))
                             }
                         }
                         if let rows = ChromeRows.view(welcome: false) {
