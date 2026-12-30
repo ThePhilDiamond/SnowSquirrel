@@ -8,6 +8,7 @@ import SwiftUI
 /// right-click menu is only a shortcut. One page grew taller than the panel on a laptop's screen, so it scrolled.
 struct SettingsView: View {
     @ObservedObject var tools = Tools.shared
+    @AppStorage(MaintenanceOffer.dismissedKey) private var maintenanceDismissed = false
     @AppStorage("notifications") private var notifications = true
     /// Battery cards were off when Settings opened: only then is there a switch, to turn them back on. It stays until
     /// Settings closes, so a press never takes it away from under the pointer.
@@ -82,6 +83,12 @@ struct SettingsView: View {
                             .padding(.vertical, 2)
                             Divider()
                             SlowedScanSection(watcher: watcher)
+                            // the way back to the card after Not now; only where Claude Code is used
+                            if MaintenanceOffer.offered {
+                                Divider()
+                                SettingSwitch(title: MaintenanceOffer.settingTitle, detail: MaintenanceOffer.settingDetail,
+                                              on: Binding(get: { !maintenanceDismissed }, set: { maintenanceDismissed = !$0 }))
+                            }
                             // what a unit adds here (see SettingsUnit); nothing in the free build
                             SettingsSections(watcher: watcher)
                         }

@@ -8,6 +8,7 @@ struct PanelView: View {
     @ObservedObject private var tools = Tools.shared
     @ObservedObject private var tidyNotes = TidyNotes.shared
     @AppStorage("welcomed") private var welcomed = false
+    @AppStorage(MaintenanceOffer.dismissedKey) private var maintenanceDismissed = false
     @AppStorage(Whimsy.key) private var whimsy = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // a screenshot limited to some cards shows neither, so it shows the cards as anyone would see them day to day
@@ -126,6 +127,13 @@ struct PanelView: View {
                         TriageList(plan: plan, watcher: watcher)
                         // the monthly tidy-up, under the cards and never counted with them: nothing on it is urgent
                         tidyCard
+                        // a prompt for someone who uses Claude Code, under what needs attention (see MaintenanceOffer)
+                        if MaintenanceOffer.shows(found: MaintenanceOffer.offered,
+                                                  // a screenshot that asks for the card shows it whatever this Mac chose
+                                                  dismissed: maintenanceDismissed && Snapshot.env["COOLHEAD_SNAPSHOT"] == nil,
+                                                  otherNews: showsWelcome || whatsNew != nil || askWhimsy) {
+                            MaintenanceCard { maintenanceDismissed = true }
+                        }
                         if !managedOnTop && !FrozenItem.all(watcher).isEmpty { FrozenList(watcher: watcher) }
                     }
                 }
