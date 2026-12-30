@@ -1,1 +1,0 @@
-- Snow Squirrel for Chrome now says that Auto and linking to your computer need Snow Squirrel Pro.

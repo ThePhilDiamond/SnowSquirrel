@@ -1,1 +1,0 @@
-- The top of the panel now always shows the chip, memory, and temperature as a word and a bar, in place of the dials and their setting. Verbose mode adds the figures inside the bars.

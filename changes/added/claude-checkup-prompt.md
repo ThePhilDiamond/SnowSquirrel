@@ -1,1 +1,0 @@
-- If you use Claude Code, a card under the monitoring list offers a prompt to paste into Claude, which then checks your Mac for stuck work, runaway programs, and full storage. Not now hides it; Settings, General, brings it back.

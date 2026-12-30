@@ -1,1 +1,0 @@
-- The storage card now waits for 3 hours of falling unless storage would be low (under 30 GB free) within 6 hours. A large download or a macOS update preparing itself no longer brings it up when there is plenty of room.

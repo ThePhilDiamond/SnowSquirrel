@@ -1,1 +1,0 @@
-- The storage card's Cleaner tab has an Upgrade to Pro link that opens a web page about Pro.
