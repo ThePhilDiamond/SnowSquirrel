@@ -57,7 +57,7 @@ It does not overreact: a big job isn't a problem just because it's big, and stop
 
 ## Editions
 
-Snow Squirrel, including Snow Squirrel for Chrome, is free and open source under the GNU AGPL v3.0 only, and its source is in this repository. The download from snowsquirrel.app holds the Pro parts; they stay off without a license key.
+Snow Squirrel, including Snow Squirrel for Chrome, is free and open source under the GNU AGPL v3.0 only, and its source is in this repository. The download from snowsquirrel.app holds the Pro parts; they stay off without a license key or a trial.
 
 A paid edition, Snow Squirrel Pro, is coming. It is built on the same open source core and adds automation, meaning things Snow Squirrel does on its own so you don't have to; what it adds is closed source. Some features that are free today may move to Snow Squirrel Pro. Every version already released stays under the AGPL for anyone who has it.
 
