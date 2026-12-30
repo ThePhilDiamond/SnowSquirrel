@@ -88,7 +88,7 @@ enum GoldenRanking {
     storage-almost-full-falling · - · unknown · → quit · quit, disk, lookup
     macos-unknown-low-priority · unknown-service · working · → none · lookup
     macos-unknown-normal-priority · unknown-service · unknown · → none · lookup
-    warm-cause-app · - · working · → air · air
+    warm-cause-app · - · working · → none · no options
     background-helper · job · unknown · → cooler · cooler, agent, stop, lookup, share
     time-machine-build · catalogue · working · → backup · backup, skip
     memory-chrome · - · unknown · → tabs · tabs, restart, quit, saver, tabmemory

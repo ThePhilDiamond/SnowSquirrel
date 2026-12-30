@@ -143,6 +143,25 @@ extension Fixture {
         let carried = watcher.signs([]).warmCause == .nothing
         out.append(("warm-cause-card", card?.headline.contains("mostly from Google Chrome's work") == true && plain?.headline.contains("nothing works hard") == true && carried,
                     "\(card?.headline ?? "none"); \(plain?.headline ?? "none"); carried \(carried)"))
+
+        // with a cause named, nothing on the card suggests anything is wrong or to be done, memory tight or not; with none
+        // named, and on a hotter Mac, the card is as before
+        func made(_ thermal: String, _ c: C?, memory: String = "normal") -> Card? {
+            var m = MacState(); m.thermal = thermal; m.chipLoad = 0.2; m.cores = 8; m.warmCause = c; m.memoryPressure = memory
+            return Watcher.warmLive(m, together: [], busiest: ("node", 0.4), now: now)?.card
+        }
+        func words(_ c: Card) -> String { ([c.headline, c.explanation] + c.facts + c.fixes.flatMap { [$0.title, $0.consequence] }).joined(separator: " ") }
+        let named: [C] = [.app("Google Chrome"), .background, .macOS("iCloud syncing"), .update, .several(apps: true), .charging]
+        let quiet = named.flatMap { c in ["normal", "warning"].compactMap { made("fair", c, memory: $0) } }
+        let calm = quiet.count == 12 && quiet.allSatisfy { card in
+            card.headline.hasSuffix("This is normal.") && card.fixes.isEmpty
+                && !["Let it cool", "Give it air", "hard surface", "out of the sun", "memory"].contains { words(card).contains($0) }
+        }
+        let others = [made("fair", nil), made("fair", .nothing), made("serious", nil), made("critical", nil), made("serious", .app("Google Chrome"))]
+        let kept = others.count == 5 && others.allSatisfy { card in
+            card.map { $0.headline.contains("nothing works hard right now. Let it cool.") && $0.fixes.contains { $0.id == "air" } } ?? false
+        }
+        out.append(("warm-cause-card-asks-nothing", calm && kept, "named \(calm): \(quiet.first.map(words) ?? "none"); unchanged otherwise \(kept)"))
         return out
     }
 }
