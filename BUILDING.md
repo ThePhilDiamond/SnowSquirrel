@@ -40,7 +40,7 @@ Screenshots for the project must never show your own processes. These settings s
 - `COOLHEAD_SNAPSHOT_ONLY=<phrase>`, such as `COOLHEAD_SNAPSHOT_ONLY=Spotlight`: show only cards whose headline contains that phrase (and no welcome or What's new). For several, separate them with `|` and put the whole value in quotes.
 - `COOLHEAD_SNAPSHOT_AFTER=<seconds>`, such as `COOLHEAD_SNAPSHOT_AFTER=70`: wait this many seconds first (a job needs a minute of being busy before it gets a card).
 - `COOLHEAD_SNAPSHOT_OPEN=1`: show cards open.
-- `COOLHEAD_SNAPSHOT_SETTINGS=1`: show the Settings page open, on its General tab; `=look` shows its Look tab.
+- `COOLHEAD_SNAPSHOT_SETTINGS=1`: show the Settings page open, on its General tab; `=look` shows its Look tab, and `=pro` its Pro tab, in a build that has one (without it, General).
 - `COOLHEAD_SNAPSHOT_WELCOME=1`: show the first-launch welcome, even beside made-up example cards.
 - `-whimsy YES` or `-whimsy NO`, after the command: Whimsy on or off for this screenshot only (it starts off), without changing your own setting. On: the lake, the frost on what Snow Squirrel holds back, and the network ring's rainbow; off: their plain versions (docs/ANIMATION.md).
 - `-toolLabels YES` or `-toolLabels NO`, after the command: show or hide the tools' names for this screenshot only, without changing your own setting.

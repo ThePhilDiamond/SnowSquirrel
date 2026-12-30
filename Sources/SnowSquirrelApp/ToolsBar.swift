@@ -119,6 +119,12 @@ final class Tools: ObservableObject {
     /// Report a problem is open in the Managed by Snow Squirrel section, under what Snow Squirrel is holding back.
     @Published var reportAboutHeld = false
 
+    /// Settings on its Pro tab, with every other tool closed (ProActions).
+    static func openPro(_ watcher: Watcher) {
+        closeAll(watcher)
+        shared.settingsPage.open(on: .pro)
+    }
+
     /// Closes every tool, in one place, so they all behave alike: opening one closes the others, and the panel always
     /// opens with none open. A network test still running carries on, and its results wait in Network.
     static func closeAll(_ watcher: Watcher) {

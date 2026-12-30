@@ -2,9 +2,9 @@ import AppKit
 import SnowSquirrelCore
 import SwiftUI
 
-/// Settings, in the panel like the other tools' pages, opened by the gear at the right end of the toolbar, in two tabs:
+/// Settings, in the panel like the other tools' pages, opened by the gear at the right end of the toolbar, in tabs:
 /// General, what Snow Squirrel does, and Look, how it looks, since appearance, the icon style, and tool names are matters of
-/// taste and are grouped apart from the other settings; About and Quit on both, so everything is in the panel and the
+/// taste and are grouped apart from the other settings; Pro, where a unit fills it (ProTabUnit); About and Quit on each, so everything is in the panel and the
 /// right-click menu is only a shortcut. One page grew taller than the panel on a laptop's screen, so it scrolled.
 struct SettingsView: View {
     @ObservedObject var tools = Tools.shared
@@ -24,11 +24,12 @@ struct SettingsView: View {
     let watcher: Watcher
 
     var body: some View {
-        let open = SettingsView.snapshotTab ?? tools.settingsPage.tab
+        let pro = ProTab.unit
+        let open = (SettingsView.snapshotTab ?? tools.settingsPage.tab).orGeneral(pro: pro != nil)
         VStack(alignment: .leading, spacing: 0) {
             // the tabs on top of the page, the open one joined to it (see FolderTab), and the ✕ at the right
             HStack(alignment: .center, spacing: 2) {
-                ForEach(SettingsTab.allCases, id: \.self) { t in
+                ForEach(SettingsTab.shown(pro: pro != nil), id: \.self) { t in
                     FolderTab(tab: t, open: open == t) { tools.settingsPage.tab = t }
                 }
                 Spacer()
@@ -38,7 +39,7 @@ struct SettingsView: View {
             .zIndex(1)          // in front of the page, so the open tab covers the page's edge where they join
             // the page
             VStack(alignment: .leading, spacing: 12) {
-                // both tabs laid out, one shown, so the page is the taller one's height on either and the panel doesn't jump
+                // every tab laid out, one shown, so the page is the tallest one's height on each and the panel doesn't jump
                 // when they're switched (see tabPane)
                 ZStack(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -124,6 +125,10 @@ struct SettingsView: View {
                         }
                     }
                     .tabPane(shown: open == .look)
+                    if let pro {
+                        group { pro.proTab(watcher: watcher) }
+                            .tabPane(shown: open == .pro)
+                    }
                 }
                 HStack {
                     Button("About Snow Squirrel") { About.show() }.buttonStyle(.link).font(.callout)
@@ -143,9 +148,10 @@ struct SettingsView: View {
         .onChange(of: appearance) { Look.applyAll() }
     }
 
-    /// Screenshots show General (COOLHEAD_SNAPSHOT_SETTINGS=1 or anything else) or Look (=look), whatever tab is clicked.
+    /// Screenshots show General (COOLHEAD_SNAPSHOT_SETTINGS=1 or anything else), Look (=look), or Pro (=pro, where a unit
+    /// fills it), whatever tab is clicked.
     /// The open tab otherwise is Tools.shared.settingsPage.tab, back to General each time Settings opens.
-    static let snapshotTab: SettingsTab? = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_SETTINGS"].map { $0 == "look" ? .look : .general }
+    static let snapshotTab: SettingsTab? = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_SETTINGS"].map { SettingsTab(rawValue: $0) ?? .general }
 
     /// The page's shape: rounded like every page, but square at the top left under an open first tab.
     static func page(_ open: SettingsTab) -> UnevenRoundedRectangle {
