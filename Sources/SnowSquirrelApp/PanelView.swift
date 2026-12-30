@@ -111,7 +111,7 @@ struct PanelView: View {
                     } else if tools.battery {
                         BatteryView(watcher: watcher, close: { tools.battery = false })
                     } else if tools.hardware {
-                        HardwareView(close: { tools.hardware = false })
+                        ThisMacPage(close: { tools.hardware = false })
                     } else if tools.cleaner {
                         // the page a unit gives (see CleanerUnit); in the free build, what the Cleaner is
                         if let unit = CleanerPage.unit { unit.cleanerPage(close: { tools.cleaner = false }) } else { CleanerProNote(close: { tools.cleaner = false }) }

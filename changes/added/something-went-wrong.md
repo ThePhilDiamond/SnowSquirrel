@@ -1,0 +1,1 @@
+- Something went wrong, in Diagnostics: say what happened and about when, and see what this Mac recorded around then, whether to worry, and what to do. It reads only the records that fit the problem, on your Mac, and sends nothing. You can copy the answer and the matching records for whoever helps you; with Pro, save them as one neatly organized report.
