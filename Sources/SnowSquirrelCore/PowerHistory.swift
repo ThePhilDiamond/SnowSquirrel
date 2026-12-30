@@ -166,7 +166,7 @@ public struct PowerHistory: Equatable {
         let archives = (try? FileManager.default.contentsOfDirectory(atPath: folder + "/Archives")) ?? []
         for name in archives where name.hasSuffix(".PLSQL.gz") {
             let path = folder + "/Archives/" + name
-            if let s = cache.slice(for: path, read: { Data.gunzip(path: path).flatMap(Database.init(bytes:)).map(Slice.init) }) { slices.append(s) }
+            if let s = cache.slice(for: path, read: { Data.gunzip(path: path).flatMap({ Database(bytes: $0) }).map(Slice.init) }) { slices.append(s) }
         }
         if let db = Database(path: folder + "/CurrentPowerlog.PLSQL") { slices.append(Slice(db)) }
         return make(slices, appName: appName)
@@ -174,7 +174,7 @@ public struct PowerHistory: Equatable {
 
     /// Opens a database from its bytes (as a test or an archive does) and reads it.
     static func read(bytes: [Data], appName: (String) -> String?) -> PowerHistory? {
-        make(bytes.compactMap(Database.init(bytes:)).map(Slice.init), appName: appName)
+        make(bytes.compactMap({ Database(bytes: $0) }).map(Slice.init), appName: appName)
     }
 
     /// An app's name from its bundle identifier, if it is installed.
@@ -320,10 +320,13 @@ final class Database {
     final class Reads {
         var allowed: [String] = []
         var refused: [String] = []
+        /// The only tables this connection may read.
+        var may: Set<String> = PowerHistory.tables
     }
 
     /// The live database, opened read only: macOS keeps writing it, and Snow Squirrel never does.
-    init?(path: String) {
+    init?(path: String, may: Set<String> = PowerHistory.tables) {
+        reads.may = may
         guard FileManager.default.isReadableFile(atPath: path),
               let uri = URL(fileURLWithPath: path).absoluteString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
         guard sqlite3_open_v2(uri + "?mode=ro", &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
@@ -334,7 +337,8 @@ final class Database {
     }
 
     /// A database from its bytes, in memory and read only: how an archive is read, so no copy is written to disk.
-    init?(bytes: Data) {
+    init?(bytes: Data, may: Set<String> = PowerHistory.tables) {
+        reads.may = may
         guard bytes.count > 100, bytes.prefix(16).elementsEqual("SQLite format 3\0".utf8),
               sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
               let buffer = sqlite3_malloc64(UInt64(bytes.count)) else { sqlite3_close_v2(db); return nil }
@@ -361,10 +365,10 @@ final class Database {
                 return SQLITE_OK
             case SQLITE_READ:
                 // pragma_table_info reads a virtual table of that name; what it describes is checked under SQLITE_PRAGMA
-                if PowerHistory.tables.contains(first) || first == "pragma_table_info" { reads.allowed.append(first); return SQLITE_OK }
+                if reads.may.contains(first) || first == "pragma_table_info" { reads.allowed.append(first); return SQLITE_OK }
                 reads.refused.append(first); return SQLITE_DENY
             case SQLITE_PRAGMA:
-                if first == "table_info" && PowerHistory.tables.contains(second) { reads.allowed.append(second); return SQLITE_OK }
+                if first == "table_info" && reads.may.contains(second) { reads.allowed.append(second); return SQLITE_OK }
                 reads.refused.append("pragma \(first) \(second)"); return SQLITE_DENY
             default:
                 reads.refused.append("action \(action) \(first)"); return SQLITE_DENY
