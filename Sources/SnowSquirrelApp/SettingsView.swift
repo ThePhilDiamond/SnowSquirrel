@@ -118,7 +118,7 @@ struct SettingsView: View {
                             WhimsyRow()
                             Divider()
                             // off to start: for power users, who want the figures and sources on the card itself
-                            SettingSwitch(title: "Verbose mode", detail: "Figures at the top, on cards, and on This Mac.", on: $verbose)
+                            SettingSwitch(title: "Verbose mode", detail: "Figures at the top, on cards, and in Diagnostics.", on: $verbose)
                             Divider()
                             // off to start, so a card asks no choosing of anyone who doesn't want it
                             SettingSwitch(title: PanelWords.showAll, detail: PanelWords.showAllDetail, on: $showAll)
