@@ -174,18 +174,18 @@ struct MacOutline: View {
         Group {
             if MacOutline.laptop {
                 VStack(spacing: 0.6 * k) {
-                    screen(15, 10.5, k)
-                    Capsule().frame(width: 20 * k, height: 1.6 * k)
+                    screen(17, 12.4, k)
+                    Capsule().frame(width: 22 * k, height: 1.6 * k)
                 }
             } else {
                 VStack(spacing: 0) {
-                    screen(18, 12.5, k)
+                    screen(19, 13.5, k)
                     Rectangle().frame(width: 2.2 * k, height: 2 * k)
                     Capsule().frame(width: 8 * k, height: 1.5 * k)
                 }
             }
         }
-        .frame(width: 20 * k, height: 16 * k)
+        .frame(width: 22 * k, height: 17 * k)
         .accessibilityHidden(true)
     }
 
@@ -193,9 +193,21 @@ struct MacOutline: View {
     private func screen(_ width: CGFloat, _ height: CGFloat, _ k: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: 1.8 * k).strokeBorder(lineWidth: 1.4 * k)
             .frame(width: width * k, height: height * k)
-            // sized to the screen, inside its frame: as large as reads at this size
-            .overlay { Image(systemName: "waveform.path.ecg").resizable().fontWeight(.bold).scaledToFit()
-                .frame(width: (width - 3.4) * k, height: (height - 3.2) * k) }
+            // drawn across the whole screen, so it reads at this size
+            .overlay {
+                HeartbeatLine().stroke(style: StrokeStyle(lineWidth: 1.3 * k, lineCap: .round, lineJoin: .round))
+                    .frame(width: (width - 3.4) * k, height: (height - 4) * k)
+            }
+    }
+}
+
+/// A heart monitor's line: flat, one beat, flat.
+private struct HeartbeatLine: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let points: [(CGFloat, CGFloat)] = [(0, 0.55), (0.24, 0.55), (0.38, 0.15), (0.56, 1), (0.71, 0), (0.81, 0.55), (1, 0.55)]
+        p.addLines(points.map { CGPoint(x: r.minX + $0.0 * r.width, y: r.minY + $0.1 * r.height) })
+        return p
     }
 }
 
