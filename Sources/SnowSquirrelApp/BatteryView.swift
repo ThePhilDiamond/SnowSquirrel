@@ -2,85 +2,42 @@ import AppKit
 import SnowSquirrelCore
 import SwiftUI
 
-/// The Power tool's page (Battery until 20 November 2026): the battery's health and what it's doing now, what else
-/// helps the battery last, and the week's energy use, all in one place, which keeps it tidy and succinct rather than
-/// spread across places. A battery problem still gets its own card in the list as well.
-struct BatteryView: View {
-    let watcher: Watcher
-    /// Whether the past week's energy use can be shown: this Mac's power log can be read, or it's a screenshot.
-    var energy = PowerHistory.available || PanelView.sampleSnapshot
-    let close: () -> Void
-
-    /// This Mac's battery, or in a screenshot a made-up one (never this Mac's own).
-    var battery: BatteryHealth? {
-        PanelView.sampleSnapshot ? (MacOutline.laptop ? BatteryPage.sample : nil) : BatteryPage.merge(report: HardwareWatch.shared.report?.battery, mac: watcher.mac)
-    }
+/// The battery's part of the Diagnostics page: its health, what it is doing now, and what else helps it last. A battery
+/// problem still gets its own card in the list as well.
+struct BatteryDetails: View {
+    let battery: BatteryHealth
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Label { Text("Power") } icon: { ToolIcon(symbol: PowerIcon.name, size: 13) }.font(.body.weight(.semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            let b = battery
+            Text(BatteryPage.verdict(b).meaning).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            let tiles = BatteryPage.tiles(b)
+            if !tiles.isEmpty {
+                HStack(spacing: 8) { ForEach(tiles, id: \.symbol) { FigureTile(t: $0) } }
+            }
+            let s = BatteryPage.status(b)
+            HStack(spacing: 8) {
+                Image(systemName: s.symbol).levelInk(s.level, otherwise: s.level > 0 ? nil : Ink.text)
+                Text(s.text)
                 Spacer()
-                Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
-                    .buttonStyle(.plain).foregroundStyle(Ink.muted).accessibilityLabel("Close")
+                if let d = s.detail { Text(d).font(.caption).foregroundStyle(Ink.muted).multilineTextAlignment(.trailing) }
             }
-            if let b = battery {
-                // the answer, three figures and what it's doing now, as Test my network shows its result
-                let v = BatteryPage.verdict(b)
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: ["checkmark.circle.fill", "minus.circle.fill", "exclamationmark.triangle.fill"][min(v.level, 2)])
-                        .font(.title3).levelInk(v.level, filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(v.title).font(.callout.weight(.semibold))
-                        Text(v.meaning).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                let tiles = BatteryPage.tiles(b)
-                if !tiles.isEmpty {
-                    HStack(spacing: 8) { ForEach(tiles, id: \.symbol) { FigureTile(t: $0) } }
-                }
-                let s = BatteryPage.status(b)
-                HStack(spacing: 8) {
-                    Image(systemName: s.symbol).levelInk(s.level, otherwise: s.level > 0 ? nil : Ink.text)
-                    Text(s.text)
-                    Spacer()
-                    if let d = s.detail { Text(d).font(.caption).foregroundStyle(Ink.muted).multilineTextAlignment(.trailing) }
-                }
-            } else if MacOutline.laptop {
-                Text("Snow Squirrel cannot read the battery right now.").foregroundStyle(Ink.muted)
-            } else {
-                // a desktop: nothing to say about a battery, so the page is the week's energy use
-                Text("This Mac has no battery.").foregroundStyle(Ink.muted)
-            }
-            // more battery life: Low Power Mode needs a password to switch, so it opens Battery settings (laptops only)
+            // more battery life: Low Power Mode needs a password to switch, so it opens Battery settings
             let low = !PanelView.sampleSnapshot && ProcessInfo.processInfo.isLowPowerModeEnabled   // a screenshot shows "off"
-            if MacOutline.laptop {
-                Divider()
-                HStack(spacing: 8) {
-                    Image(systemName: "leaf")
-                    Text("Low Power Mode")
-                    Text(low ? "On" : "Off").foregroundStyle(Ink.muted)
-                    Spacer()
-                    Button("Battery settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
-                    }
-                    .panelButton().controlSize(.small)
-                    .help("Low Power Mode slows the Mac a little and dims the screen so the battery lasts longer. Switching it needs your password, so Snow Squirrel opens Battery settings.")
+            Divider()
+            HStack(spacing: 8) {
+                Image(systemName: "leaf")
+                Text("Low Power Mode")
+                Text(low ? "On" : "Off").foregroundStyle(Ink.muted)
+                Spacer()
+                Button("Battery settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
                 }
+                .panelButton().controlSize(.small)
+                .help("Low Power Mode slows the Mac a little and dims the screen so the battery lasts longer. Switching it needs your password, so Snow Squirrel opens Battery settings.")
             }
-            // the week's energy use, here rather than in a Trends tool of its own (see EnergyWeek)
-            if energy { EnergyWeek(sample: PanelView.sampleSnapshot ? EnergyWeek.snapshotSample : nil, screenshot: PanelView.sampleSnapshot) }
-            // no Nerdy stuff: every figure the hardware check reads is already in the sentences above, so it added
-            // nothing. No Battery Saver switch: a
-            // hungry job on battery gets its card instead (see Pauses.swift)
         }
-        .font(.callout)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 1))
     }
-
 }
 
 /// One figure in a tile, drawn as Test my network draws its own: the Battery page's figures and the drive's.

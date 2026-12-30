@@ -436,8 +436,10 @@ public enum ThisMacDash {
         }
     }
 
-    /// The tiles, in the page's order: Storage first, then each part as HardwarePage.parts gives them, then Memory this week.
-    public static func tiles(space: ThisMac.Space?, parts: [HardwarePage.Part], week: PressureHistory.Week, verbose: Bool = false) -> [Tile] {
+    /// The tiles, in the page's order: Storage first, then each part as HardwarePage.parts gives them, then Memory, the
+    /// battery, the week's energy use, and when Claude last checked, each only where there is something to read.
+    public static func tiles(space: ThisMac.Space?, parts: [HardwarePage.Part], week: PressureHistory.Week, verbose: Bool = false,
+                             battery: BatteryHealth? = nil, energy: Bool = false, lastCheck: Date? = nil, now: Date = Date()) -> [Tile] {
         var out: [Tile] = []
         if let s = space {
             // how full, as a share; the pane under it has the gigabytes, so neither says the other's figure
@@ -446,6 +448,15 @@ public enum ThisMacDash {
         out += parts.map { Tile(id: $0.kind.rawValue, symbol: $0.symbol, name: $0.name, value: $0.value, level: $0.level,
                                more: !$0.lines.isEmpty || $0.backup != nil || (verbose && (!$0.tiles.isEmpty || !$0.extra.isEmpty))) }
         out.append(memory(week, verbose: verbose))
+        if let b = battery {
+            let v = BatteryPage.verdict(b)
+            out.append(Tile(id: "battery", symbol: "battery.75percent", name: "Battery", value: v.title, level: v.level))
+        }
+        if energy { out.append(Tile(id: "energy", symbol: "bolt", name: "Energy", value: "This week", level: 0)) }
+        if let at = lastCheck {
+            out.append(Tile(id: "claude", symbol: "checklist", name: "Claude", value: MaintenanceOffer.checkedValue(at, now: now),
+                            level: MaintenanceOffer.worthALook(at, now: now) ? 1 : 0))
+        }
         return out
     }
 
@@ -460,7 +471,7 @@ public enum ThisMacDash {
         case (1, _): value = "Slowed once"
         case (let n, _): value = "Slowed \(n) times"
         }
-        return Tile(id: "memory", symbol: "gauge.with.dots.needle.33percent", name: "Memory this week", value: value, level: w.count > 0 ? 1 : 0,
+        return Tile(id: "memory", symbol: "gauge.with.dots.needle.33percent", name: "Memory", value: value, level: w.count > 0 ? 1 : 0,
                     // something to do only where memory slowed the Mac; verbose mode also says how long it was tight
                     more: w.count > 0 || (verbose && w.tightCount > 0))
     }
@@ -472,39 +483,12 @@ public enum ThisMacDash {
             + (w.chromeCount > 0 ? ["In Chrome, close tabs you do not need, or turn on Memory Saver."] : [])
     }
 
-    /// The tile to open when the page opens: of those with the most serious level above fine, the one the page's verdict is
-    /// about (`about`), since its words say what is below, else the first. None on a healthy Mac.
-    public static func openFirst(_ tiles: [Tile], about: String? = nil) -> String? {
-        guard let worst = tiles.map(\.level).max(), worst > 0 else { return nil }
-        let at = tiles.filter { $0.level == worst }
-        return (at.first { $0.id == about } ?? at.first)?.id
-    }
-
-    /// What is open while the page is open; a new one each time the page opens. `first` below is `openFirst` for the tiles
-    /// now, or nil while the hardware report is still being read.
-    public struct Choice: Equatable {
-        /// The tile pressed open.
-        public private(set) var opened: String?
-        /// A tile was closed, so nothing opens by itself again until the page is opened again.
-        public private(set) var closed = false
-        /// What opened by itself, once the report was read (`settle`): it then stays, so the details never change under
-        /// the reader as readings do. Outer nil: not settled yet.
-        private var settled: String??
-        public init() {}
-        public mutating func settle(_ first: String?) {
-            if settled == nil { settled = .some(first) }
-        }
-        /// The tile whose details show: the one pressed, else, until one has been closed, the one that opened by itself.
-        /// A tile that has gone (the temperatures stop being read), or with nothing under it, is never shown, so there is
-        /// no empty box.
-        public func shown(_ tiles: [Tile], first: String?) -> String? {
-            func there(_ id: String?) -> String? { id.flatMap { id in tiles.contains { $0.id == id && $0.more } ? id : nil } }
-            if let open = there(opened) { return open }
-            return closed ? nil : there(settled ?? first)
-        }
-        /// A press on a tile: opens it, or closes it if it is the open one.
-        public mutating func press(_ id: String, _ tiles: [Tile], first: String?) {
-            if shown(tiles, first: first) == id { opened = nil; closed = true } else { opened = id }
-        }
+    /// The page's two groups: what is worth a look, most serious first and each shown open, and what is fine, which
+    /// stands in one row.
+    /// `kept`: parts that stood open earlier on this opening of the page, which stay so, and nothing moves under the reader.
+    public static func split(_ tiles: [Tile], kept: Set<String> = []) -> (look: [Tile], fine: [Tile]) {
+        let look = tiles.enumerated().filter { $0.element.level > 0 || kept.contains($0.element.id) }
+            .sorted { $0.element.level != $1.element.level ? $0.element.level > $1.element.level : $0.offset < $1.offset }
+        return (look.map(\.element), tiles.filter { $0.level == 0 && !kept.contains($0.id) })
     }
 }

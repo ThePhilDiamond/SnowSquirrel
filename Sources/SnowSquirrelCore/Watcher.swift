@@ -859,7 +859,7 @@ public final class Watcher {
     /// Hides a card until a time; it comes back then if its cause is still there.
     public func snooze(_ card: LiveCard, until: Date) {
         guard Watcher.canWait(card) else { return }                   // a red safety card stays (see canWait)
-        log("Chose to wait on \(card.reportSubject) until \(Fmt.clock(until))", about: card.cause)
+        log("Chose to wait on \(card.reportSubject) until \(Calendar.current.isDateInToday(until) ? "" : "tomorrow ")\(Fmt.clock(until))", about: card.cause)
         snoozed[card.cause] = (until, card.severity)
         cards.removeAll { $0.cause == card.cause }
     }

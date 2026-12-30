@@ -11,11 +11,6 @@ struct ToolsBar: View {
     @ObservedObject var network = NetworkTester.shared
     @ObservedObject var tools = Tools.shared
     @AppStorage(Tools.labelsKey) private var labels = true
-    /// A battery to show: this Mac's, or in a screenshot a made-up one.
-    var hasBattery: Bool {
-        MacOutline.laptop && (watcher.mac.batteryPercent != nil || HardwareWatch.shared.report?.battery != nil || PanelView.sampleSnapshot)
-    }
-
     var body: some View {
         // seven tools fit the panel's width with their names when each is as narrow as its name allows
         HStack(spacing: labels ? 1 : 6) {
@@ -29,18 +24,6 @@ struct ToolsBar: View {
                 let open = !tools.hardware
                 closeAll()
                 tools.hardware = open
-            }
-            // the Power page, after This Mac, since both are panes that show how the Mac is (it used to sit next to
-            // Network). Called Power, not Battery, so the name fits a desktop too, where it has a plug in place of the
-            // battery; a desktop's page is the week's energy use, so it's there when the power log can be read
-            if hasBattery || (!MacOutline.laptop && (PowerHistory.available || PanelView.sampleSnapshot)) {
-                ToolButton(symbol: PowerIcon.name, name: "Power",
-                           tip: hasBattery ? "Battery health and energy use" : "What used the most energy this week",
-                           labels: labels, on: tools.battery) {
-                    let open = !tools.battery
-                    closeAll()
-                    tools.battery = open
-                }
             }
             // a test carries on out of sight: while it runs, dashes fly around the globe's equator in a single ring,
             // like data packets going around the world; when it has finished unseen, the result's own mark from the
@@ -107,7 +90,6 @@ final class Tools: ObservableObject {
     static let shared = Tools()
     /// For screenshots: COOLHEAD_SNAPSHOT_TRUSTED opens the Trusted tool, with made-up lists.
     @Published var trusted = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_TRUSTED"] != nil
-    @Published var battery = false
     @Published var hardware = false
     /// Settings, and its open tab: every opening starts on General (SettingsPage, in SnowSquirrelCore, where the selftest checks it).
     @Published var settingsPage = SettingsPage()
@@ -130,7 +112,6 @@ final class Tools: ObservableObject {
     static func closeAll(_ watcher: Watcher) {
         NetworkTester.shared.close()
         shared.trusted = false
-        shared.battery = false
         shared.hardware = false
         shared.settings = false
         shared.cleaner = false

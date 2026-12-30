@@ -18,8 +18,13 @@ struct StorageTabs: View {
         ? Snapshot.env["COOLHEAD_SNAPSHOT_TAB"].flatMap(StorageChoice.Tab.init) : nil
     private static let snapshotPro = PanelView.sampleSnapshot && Snapshot.env["COOLHEAD_SNAPSHOT_PRO"] != nil
 
+    /// The last amount found, for the order of the tabs: read once as they are drawn, so a look that returns later never
+    /// swaps them under the pointer.
+    private static var lastFound: UInt64?
+    @State private var orderFound: UInt64? = StorageTabs.lastFound
+
     private var pro: Bool { StorageTabs.snapshotPro || CleanerPage.unit != nil }
-    private var tabs: [StorageChoice.Tab] { StorageChoice.tabs(pro: pro) }
+    private var tabs: [StorageChoice.Tab] { StorageChoice.tabs(pro: pro, found: orderFound) }
     private var open: StorageChoice.Tab { chosen ?? tabs[0] }
     private var panel: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 8)
@@ -48,6 +53,8 @@ struct StorageTabs: View {
             // a screenshot shows made-up data only, never what is on this Mac
             guard !PanelView.sampleSnapshot, !StorageSpace.cleanerSnapshot, let unit = CleanerPage.unit else { return }
             found = await unit.clearableBytes()
+            // a look that was cancelled says nothing, so the last amount stands
+            if let found { StorageTabs.lastFound = found }
         }
     }
 

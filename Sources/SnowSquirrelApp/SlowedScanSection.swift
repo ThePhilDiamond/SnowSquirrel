@@ -1,7 +1,7 @@
 import SnowSquirrelCore
 import SwiftUI
 
-/// Settings, General: a check, on request, for programs running slowed that Snow Squirrel has no record of slowing. It
+/// Diagnostics: a check, on request, for programs running slowed that Snow Squirrel has no record of slowing. It
 /// changes nothing until Undo is pressed on one, and says "slowed by something", never "slowed by Snow Squirrel" (the words
 /// are SlowedScan's). Nothing is kept: the list is the last check's, and is dropped when the page closes.
 struct SlowedScanSection: View {
@@ -9,12 +9,13 @@ struct SlowedScanSection: View {
     @State private var found: [SlowedScan.Found]?
     @State private var checkedAt: Date?
     @State private var failed: [pid_t: String] = [:]
+    @State private var showingMacOS = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(found?.isEmpty == true ? SlowedScan.none : "Check for slowed programs").font(.callout)
+                    Text(headline).font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(found == nil ? SlowedScan.before : checkedWords + (found?.isEmpty == true ? " " + SlowedScan.noneDetail : ""))
                         .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
@@ -23,25 +24,49 @@ struct SlowedScanSection: View {
                 Button(found == nil ? "Check" : "Check again") { check() }
                     .controlSize(.small).panelButton().fixedSize()
             }
-            ForEach(found ?? [], id: \.pid) { f in
+            // the rule is the same for every program in the list, so it is said once
+            if !(found ?? []).isEmpty {
+                Text(SlowedScan.detail).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(yours, id: \.pid) { row($0) }
+            if !theirs.isEmpty {
                 Divider()
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "gauge.with.dots.needle.33percent").frame(width: 18).accessibilityHidden(true)
-                        Text(SlowedScan.title(f)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 4)
-                        Button("Undo") { undo(f) }.controlSize(.small).panelButton().fixedSize()
-                            .accessibilityLabel("Undo, \(f.name)")
-                    }
-                    Text(SlowedScan.detail).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 26)
-                    if let why = failed[f.pid] {
-                        Text(why).font(.caption).foregroundStyle(Ink.warnText).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
-                    }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(SlowedScan.macOSLine(theirs.count)).font(.caption).foregroundStyle(Ink.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button(showingMacOS ? "Hide" : "Show") { showingMacOS.toggle() }.controlSize(.small).panelButton().fixedSize()
+                        .accessibilityLabel(showingMacOS ? "Hide the parts of macOS" : "Show the parts of macOS")
                 }
+                if showingMacOS { ForEach(theirs, id: \.pid) { row($0) } }
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private var yours: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS } }
+    private var theirs: [SlowedScan.Found] { (found ?? []).filter { $0.macOS } }
+
+    private var headline: String {
+        guard let found else { return "Check for slowed programs" }
+        if found.isEmpty { return SlowedScan.none }
+        return yours.isEmpty ? SlowedScan.onlyMacOS : "Check for slowed programs"
+    }
+
+    @ViewBuilder private func row(_ f: SlowedScan.Found) -> some View {
+        Divider()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "gauge.with.dots.needle.33percent").frame(width: 18).accessibilityHidden(true)
+                Text(SlowedScan.title(f)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button("Undo") { undo(f) }.controlSize(.small).panelButton().fixedSize()
+                    .accessibilityLabel("Undo, \(f.name)")
+            }
+            if let why = failed[f.pid] {
+                Text(why).font(.caption).foregroundStyle(Ink.warnText).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
+            }
+        }
     }
 
     private var checkedWords: String {
@@ -63,6 +88,7 @@ struct SlowedScanSection: View {
         let list = watcher.slowedBySomething()
         found = list
         checkedAt = Date()
+        showingMacOS = false
         say(list.isEmpty ? SlowedScan.none : "\(list.count) \(list.count == 1 ? "program is" : "programs are") running slowed by something: " + list.map(\.name).joined(separator: ", "))
     }
 

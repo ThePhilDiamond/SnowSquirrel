@@ -4,6 +4,11 @@ import Foundation
 /// macOS (its Info.plist's LSMinimumSystemVersion) against this Mac's. Without it, a Mac below an update's minimum would
 /// swap a working copy for one macOS refuses to open (found 17 November 2026, before the minimum moves past macOS 14).
 public enum UpdateCheck {
+    /// The words when the request for the latest release is answered with anything but the release.
+    public static func refusedMessage(status: Int) -> String {
+        status == 404 ? "no release has been published yet" : "the update server answered with error \(status)"
+    }
+
     /// "15.0" or "15" against this Mac's version: true when this Mac is at or above it. An unreadable minimum counts as
     /// fitting, as macOS itself treats a missing one.
     public static func canRun(minimum: String?, on os: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {

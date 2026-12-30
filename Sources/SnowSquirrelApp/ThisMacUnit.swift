@@ -15,7 +15,9 @@ import SwiftUI
     var body: some View {
         let units = Units.all.compactMap { $0 as? any ThisMacUnit }
         // a line between the tiles and what a unit adds, and none where nothing is added
-        if !units.isEmpty { Divider() }
-        ForEach(units, id: \.id) { $0.thisMacSection(sample: PanelView.sampleSnapshot) }
+        ForEach(units, id: \.id) { unit in
+            Divider()
+            unit.thisMacSection(sample: PanelView.sampleSnapshot)
+        }
     }
 }

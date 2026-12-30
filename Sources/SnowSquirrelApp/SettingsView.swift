@@ -19,7 +19,6 @@ struct SettingsView: View {
     @AppStorage(Verbose.key) private var verbose = false
     @AppStorage(PanelWords.showAllKey) private var showAll = false
     @AppStorage(AppearanceChoice.key) private var appearance = AppearanceChoice.system.rawValue
-    @State private var login = LoginItem.on
     @State private var automatic = Updater.shared.automatic
     let updater = Updater.shared
     let watcher: Watcher
@@ -55,7 +54,7 @@ struct SettingsView: View {
                                               }))
                                 Divider()
                             }
-                            SettingSwitch(title: "Open at login", detail: nil, on: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.on }))
+                            OpenAtLoginRow()
                             Divider()
                             // each line under a setting is short, one line, so the page isn't crowded with explanation
                             // when it checks, on opening and once a day; Updater.schedule: a minute after launch, then every 24 hours
@@ -81,16 +80,14 @@ struct SettingsView: View {
                                 .controlSize(.small).panelButton()
                             }
                             .padding(.vertical, 2)
-                            Divider()
-                            SlowedScanSection(watcher: watcher)
                             // the way back to the card after Not now; only where Claude Code is used
                             if MaintenanceOffer.offered {
                                 Divider()
                                 SettingSwitch(title: MaintenanceOffer.settingTitle, detail: MaintenanceOffer.settingDetail,
-                                              on: Binding(get: { !maintenanceDismissed }, set: { maintenanceDismissed = !$0 }))
+                                              on: Binding(get: { !maintenanceDismissed },
+                                                            // their choice stands: a first check seen later does not undo it
+                                                            set: { maintenanceDismissed = !$0; UserDefaults.standard.set(true, forKey: MaintenanceOffer.seenKey) }))
                             }
-                            // what a unit adds here (see SettingsUnit); nothing in the free build
-                            SettingsSections(watcher: watcher)
                         }
                         if let rows = ChromeRows.view(welcome: false) {
                             Text("Chrome").font(.caption.weight(.semibold)).foregroundStyle(Ink.muted)
