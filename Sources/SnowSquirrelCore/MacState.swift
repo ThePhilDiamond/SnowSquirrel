@@ -9,6 +9,8 @@ public struct MacState {
     /// The chip's load over about the last 30 seconds (see ChipLoad), set by the watcher each tick with the cards it makes
     /// from it, so the Chip load dial and the warm card judge one number; nil before the second reading or after a gap.
     public var chipLoad: Double?
+    /// Why a warm Mac is warm (see `WarmCause`), set by the watcher with each full sample of a "fair" Mac; nil otherwise.
+    public var warmCause: WarmCause?
     public var batteryPercent: Int?
     public var charging = false
     public var onPower = false

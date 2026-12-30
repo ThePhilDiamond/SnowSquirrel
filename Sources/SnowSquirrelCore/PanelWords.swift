@@ -18,6 +18,7 @@ public enum PanelWords {
     public static let hideDetails = "Hide details"
     public static let numbers = "Numbers"
     public static let numbersAndOptions = "Numbers and options"
+    public static let options = "Options"
 
     /// UserDefaults key for `showAll`; off to start.
     public static let showAllKey = "showAllOptions"
@@ -60,6 +61,30 @@ public enum PanelWords {
         guard !s.state.isEmpty else { return s.name }
         // the subject of a memory card keeps its own capital after the colon
         return "\(s.name): \(s.state)"
+    }
+
+    /// The headline over an opened card. Never on a Monitoring line: its line and its details have said it.
+    public static func openedHeadline(_ card: Card, monitoring: Bool, verbose: Bool = false) -> String? {
+        monitoring ? nil : verbose ? card.verboseHeadline : card.headline
+    }
+
+    /// A Monitoring line's details, before anyone presses its link: the explanation, after the card's verdict where
+    /// neither the line nor the explanation says it, or the headline where there is no explanation.
+    public static func detail(_ c: LiveCard, verbose: Bool = false) -> String {
+        let body = verbose ? c.card.verboseExplanation : c.card.explanation
+        guard !body.isEmpty else { return c.card.headline }
+        guard let said = c.card.template?.verdict?.sentence, !body.contains(said),
+              !(c.card.template?.verdict == .normal && watching(c).why.hasSuffix("which is normal")) else { return body }
+        return "\(said) \(body)"
+    }
+
+    /// The link under those details, named for what it opens: the key readings, the options, or something else the card
+    /// has to add. Nil with none of these, so no link opens onto nothing but Nerdy stuff. `card`: as shown now.
+    public static func monitoringLink(_ c: LiveCard, card: Card, copies: Int = 1) -> String? {
+        let readings = !(c.nerdy?.key() ?? []).isEmpty
+        if readings { return card.fixes.isEmpty ? numbers : numbersAndOptions }
+        if !card.fixes.isEmpty { return options }
+        return c.card.provenance != nil || copies > 1 || (c.card.batteryAlone && Units.onlyOffer) ? moreLink : nil
     }
 
     // MARK: - A Monitoring line
@@ -183,6 +208,13 @@ public enum PanelWords {
             .split(separator: "\n").map(String.init)
         guard let first = sentences.first, first.hasPrefix("This opens "), sentences.count > 2 else { return nil }
         return (open, Array(sentences.dropFirst()))
+    }
+
+    /// The option's whole consequence for the opened card, where the line under its button leaves some of it out; nil
+    /// where it would only say that line again.
+    public static func whole(_ f: Fix) -> String? {
+        let line = cost(f)
+        return line == f.consequence || f.consequence == "This shows how. \(line)" || guided(f) != nil ? nil : f.consequence
     }
 
     public static func slows(_ f: Fix) -> Bool {
