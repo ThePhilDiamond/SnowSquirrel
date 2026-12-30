@@ -24,8 +24,8 @@ struct ToolsBar: View {
             // different kind of tool, but no line sets it apart, since the order already makes that clear.
             // the hardware checks on one page, its icon the Mac itself, line drawn as a laptop or a desktop: the chip and
             // memory symbols have their own meanings in the panel, and a drive icon suits Cleaner better
-            // called This Mac, which fits the bar ("My Mac" was the shorter fallback); it's as wide as "Hardware" was
-            ToolButton(symbol: MacOutline.name, name: "This Mac", tip: "This Mac's hardware, serial number, and storage", labels: labels, on: tools.hardware) {
+            // called Diagnostics, so it is clear this is where to look when something is wrong
+            ToolButton(symbol: MacOutline.name, name: "Diagnostics", tip: "This Mac's hardware, serial number, and storage", labels: labels, on: tools.hardware) {
                 let open = !tools.hardware
                 closeAll()
                 tools.hardware = open
@@ -156,7 +156,7 @@ final class Tools: ObservableObject {
     }
 }
 
-/// The Hardware tool's icon: this Mac, line drawn like the icons beside it (macOS's own laptop and desktop have filled
+/// The Diagnostics tool's icon: this Mac with a pulse on its screen, line drawn like the icons beside it (macOS's own laptop and desktop have filled
 /// screens): a laptop when it has a battery, a desktop when it doesn't. Matching the model isn't needed, and a Mac mini
 /// or Studio drawn this small reads as a drive.
 struct MacOutline: View {
@@ -174,19 +174,30 @@ struct MacOutline: View {
         Group {
             if MacOutline.laptop {
                 VStack(spacing: 0.6 * k) {
-                    RoundedRectangle(cornerRadius: 1.8 * k).strokeBorder(lineWidth: 1.4 * k).frame(width: 15 * k, height: 10.5 * k)
-                    Capsule().frame(width: 20 * k, height: 1.6 * k)
+                    screen(17.5, 13.2, k)
+                    Capsule().frame(width: 22 * k, height: 1.6 * k)
                 }
             } else {
                 VStack(spacing: 0) {
-                    RoundedRectangle(cornerRadius: 1.8 * k).strokeBorder(lineWidth: 1.4 * k).frame(width: 18 * k, height: 12.5 * k)
+                    screen(19, 14, k)
                     Rectangle().frame(width: 2.2 * k, height: 2 * k)
                     Capsule().frame(width: 8 * k, height: 1.5 * k)
                 }
             }
         }
-        .frame(width: 20 * k, height: 16 * k)
+        .frame(width: 22 * k, height: 18 * k)
         .accessibilityHidden(true)
+    }
+
+    /// The screen, with a pulse across it: the tool is where the Mac is checked (Diagnostics).
+    private func screen(_ width: CGFloat, _ height: CGFloat, _ k: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 1.8 * k).strokeBorder(lineWidth: 1.4 * k)
+            .frame(width: width * k, height: height * k)
+            // in its own proportions, never stretched: the screen is tall enough for it to read at this size
+            .overlay {
+                Image(systemName: "waveform.path.ecg").resizable().fontWeight(.bold).scaledToFit()
+                    .frame(width: (width - 3.6) * k, height: (height - 3.2) * k)
+            }
     }
 }
 
@@ -315,7 +326,7 @@ struct ToolButton: View {
                             .offset(x: 6, y: -4)
                     }
                 }
-                if labels { Text(name).font(.caption2) }
+                if labels { Text(name).font(.caption2).fixedSize() }   // a long name stays on one line
             }
             // faded while closed, though still 4.5:1 or more, since it opens a page (about 0.57 of the text color: some 5:1
             // on the light panel and 6:1 on the dark); open, it is drawn as any open tool
