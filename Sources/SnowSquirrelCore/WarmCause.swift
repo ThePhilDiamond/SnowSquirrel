@@ -63,6 +63,19 @@ public enum WarmCause: Equatable, Sendable {
         }
     }
 
+    /// The rule `choose` named it by, for the card's Numbers and Nerdy stuff.
+    var rule: String {
+        let lead = "at least \(Int(Self.leaderCores)) core and \(Int(Self.leaderShare * 100))% of the chip's work (less once named), or at least \(Int(GPU.busyShare * 100))% of the graphics chip."
+        switch self {
+        case .app, .background: return "Named as the cause: one app or program uses \(lead)"
+        case .macOS: return "Named as the cause: macOS's own programs together use \(lead)"
+        case .update: return "Named as the cause: macOS preparing an update is most of the work."
+        case .several: return "Named as the cause: no one app or program leads, and several work at once."
+        case .charging: return "Named as the cause: no app or program leads, and more than 15 W goes into the battery."
+        case .nothing: return ""
+        }
+    }
+
     /// What one reading of the Mac says.
     struct Reading {
         /// Programs busy together (see `Watcher.busyGroups`).

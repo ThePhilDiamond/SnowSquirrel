@@ -376,8 +376,6 @@ public struct Card {
     public internal(set) var displaced: String? = nil
     /// The processes this card names, as shown (see `Naming`): checked to be told apart on every example card.
     public var names: [String] = []
-    /// The card's short line (`PanelWords.watching`) says all its headline does, so the opened card doesn't repeat it.
-    public var saidByLine = false
     /// Facts behind the card that its text leaves out, to keep it short: shown first in its Nerdy stuff.
     public var facts: [String] = []
     /// Which kind of card this is, for a card about one busy process (`Card.make`): the card that won for it, as the

@@ -2796,7 +2796,6 @@ public final class Watcher {
                                steps: ["Move it onto a hard, flat surface. A bed, sofa, or lap traps heat.", "Keep it out of the sun, with nothing over its vents.", "If you have a stand that lifts it, use it."], recommended: true)]))
         if case .app(let n)? = cause { calm.names = [n] }
         // the line already says the cause, so the opened card doesn't say it again (the owner, 30 December 2026)
-        calm.saidByLine = named != nil
         return calm
     }
 

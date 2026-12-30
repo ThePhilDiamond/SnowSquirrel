@@ -8,8 +8,9 @@ extension Fixture {
     /// The same, as the panel shows it, so a screenshot's title doesn't count it as a job.
     static func warmCauseLiveSamples(_ now: Date) -> [(String, LiveCard)] {
         var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.3; m.cores = 8; m.warmCause = WarmCause.sample("app")
+        m.memoryPressure = "normal"
         guard var lc = Watcher.warmLive(m, together: [], busiest: nil, now: now) else { return [] }
-        lc.nerdy = NerdyStuff.warm(m, card: lc.card, busiest: [], now: now)
+        lc.nerdy = NerdyStuff.warm(m, card: lc.card, busiest: [("Google Chrome Helper", 1.4), ("Google Chrome", 0.3)], now: now)
         return [("warm-cause-app", lc)]
     }
     static func warmCauseChecks(_ now: Date) -> [(String, Bool, String)] {
@@ -169,13 +170,28 @@ extension Fixture {
             guard let lc = Watcher.warmLive(m, together: [], busiest: ("node", 0.4), now: now), let words = c.cardWords else { return (false, "no card") }
             let w = PanelWords.watching(lc), line = "\(w.what): \(w.why)"
             let under = [false, true].flatMap { v in
-                [v ? lc.card.verboseExplanation : lc.card.explanation, PanelWords.openedHeadline(lc.card, verbose: v) ?? ""]
+                [v ? lc.card.verboseExplanation : lc.card.explanation, PanelWords.openedHeadline(lc.card, monitoring: true, verbose: v) ?? ""]
             }
             let sentence = "This is normal. The chip is still at full speed, so nothing is slowed down."
             let ok = line == "Your Mac: " + words.dropFirst(3) && under == [sentence, "", sentence, ""]
             return (ok, "\(line) / \(under.joined(separator: " | "))")
         }
-        let unnamed = made("fair", nil).map { PanelWords.openedHeadline($0) == $0.headline } ?? false
+        // with no cause named, the advice the line leaves out is in its details, and the headline is not repeated
+        var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.2; m.cores = 8
+        let unnamed = Watcher.warmLive(m, together: [], busiest: ("node", 0.4), now: now).map { lc in
+            PanelWords.detail(lc).hasPrefix("Let it cool. ") && PanelWords.openedHeadline(lc.card, monitoring: true) == nil
+                && PanelWords.openedHeadline(lc.card, monitoring: false) == lc.card.headline
+        } ?? false
+        // its Numbers give the rule for the cause it names, and an unnamed card's option isn't said twice
+        let rules = ["app", "background", "macos", "update", "several", "charging"].map { kind -> String in
+            var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.2; m.cores = 8; m.warmCause = WarmCause.sample(kind)
+            guard let lc = Watcher.warmLive(m, together: [], busiest: nil, now: now) else { return "" }
+            return NerdyStuff.warm(m, card: lc.card, busiest: [], now: now).verdict.first ?? ""
+        }
+        out.append(("warm-cause-numbers-rule", rules.allSatisfy { $0.hasPrefix("Named as the cause:") }, rules.joined(separator: " // ")))
+        let air = Watcher.warmLive({ var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.2; m.cores = 8; return m }(),
+                                   together: [], busiest: nil, now: now)?.card.fixes.first { $0.id == "air" }
+        out.append(("warm-option-said-once", air != nil && air.flatMap(PanelWords.whole) == nil, air?.consequence ?? "no option"))
         out.append(("warm-cause-said-once", once.count == 6 && once.allSatisfy(\.0) && unnamed, once.map(\.1).joined(separator: " // ")))
         return out
     }
