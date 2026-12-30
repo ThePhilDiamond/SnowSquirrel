@@ -192,6 +192,38 @@ extension Fixture {
         let air = Watcher.warmLive({ var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.2; m.cores = 8; return m }(),
                                    together: [], busiest: nil, now: now)?.card.fixes.first { $0.id == "air" }
         out.append(("warm-option-said-once", air != nil && air.flatMap(PanelWords.whole) == nil, air?.consequence ?? "no option"))
+        // a browser's pages and a virtual machine count as the app they work for, and never over an app already above
+        let page = Watcher.BusyProgram(pid: 7, name: "com.apple.WebKit.WebContent", cores: 3, app: nil, macOS: true)
+        let safari = Watcher.credited(page, to: (pid: 6, name: "Safari"), bundle: "/Applications/Safari.app")
+        var under = page; under.app = (pid: 5, name: "Mail")
+        let mine = Watcher.credited(under, to: (pid: 6, name: "Safari"), bundle: "/Applications/Safari.app")
+        let pages = C.choose(reading(Watcher.busyGroups([safari])))
+        out.append(("warm-cause-served", pages == .app("Safari") && mine.app?.name == "Mail", "\(pages.line); \(mine.app?.name ?? "none")"))
+
+        // a busy chip's card names the leader the line names; several keeps the busy words
+        let pair = [group("Google Chrome", 3), group("Slack", 0.8)]
+        func busyHeadline(_ c: C) -> String {
+            var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.55; m.cores = 8; m.warmCause = c
+            return Watcher.warmLive(m, together: pair, busiest: nil, now: now)?.card.headline ?? "none"
+        }
+        let led = busyHeadline(app), many = busyHeadline(.several(apps: true))
+        out.append(("warm-cause-busy-agrees", led.contains("mostly from Google Chrome's work") && many.contains("many programs together"), "\(led); \(many)"))
+
+        // readings that never agree twice still replace the old one, and "nothing" ends once the chip is busy
+        let c2 = reading([group("Google Chrome", 0.9), group("node", 0.8, app: false)])
+        let torn = run([reading()] + (0..<8).map { $0 % 2 == 0 ? reading([group("Xcode", 3)]) : c2 })
+        let busyNow = run([reading(), reading(load: 0.6, measured: 0.4)])
+        // Spotlight's work turning into other macOS work keeps the lead on a little less
+        let task = run([reading([group("mds", 2, app: false, macOS: true)])]
+                       + Array(repeating: reading([group("nehelper", 0.9, app: false, macOS: true)], load: 0.2, measured: 1.9), count: 5))
+        out.append(("warm-cause-held-replaced", torn.last != .nothing && busyNow == [.nothing, .several(apps: false)]
+                    && task.last == .macOS("macOS's own background work"), (torn + busyNow + task).compactMap { $0?.line }.joined(separator: " | ")))
+
+        // memory full: no claim that nothing is slowed, and a report says a cause was named
+        var full = MacState(); full.thermal = "fair"; full.chipLoad = 0.2; full.cores = 8; full.warmCause = app; full.memoryPressure = "warning"
+        let tight = Watcher.warmLive(full, together: [], busiest: nil, now: now)
+        out.append(("warm-cause-card-true", full.memoryLevel != nil && tight?.card.explanation.contains("nothing is slowed") == false
+                    && tight?.reportSubject == "warm with a named cause", "\(tight?.card.explanation ?? "none"); \(tight?.reportSubject ?? "none")"))
         out.append(("warm-cause-said-once", once.count == 6 && once.allSatisfy(\.0) && unnamed, once.map(\.1).joined(separator: " // ")))
         return out
     }

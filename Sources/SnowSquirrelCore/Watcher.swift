@@ -2769,8 +2769,10 @@ public final class Watcher {
             return card
         }
         if let together {
+            // one that leads is named here too, as the line under the title names it
+            let lead: String? = switch cause { case .app, .background, .macOS, .update: cause?.cardWords; default: nil }
             var card = Card(state: .working,
-                        CardTemplate("Your Mac", .words("is warm, and many programs together keep its chip busy"), .normal,
+                        CardTemplate("Your Mac", .words(lead ?? "is warm, and many programs together keep its chip busy"), .normal,
                                      evidence: [BusyGroup.sentence(together), memory].compactMap { $0 },
                                      effect: [updating ? SoftwareUpdating.together
                                         : BusyGroup.leftAlone(together) ?? "None works hard for long enough to have a card of its own, and the heat eases as they finish."]),
@@ -2789,7 +2791,8 @@ public final class Watcher {
              CardTemplate("Your Mac", .words(named ?? "is warm, but nothing works hard right now"), named != nil ? .normal : .letItCool,
                           evidence: named != nil ? [] : [busiest.map { "The busiest program is \($0.0), at about \(Fmt.cores($0.1))." }, memory].compactMap { $0 },
                           // rule 8: with little load, heat is the room, the surface or the charger (Apple 102336: 10 to 35°C)
-                          effect: [named != nil ? "This is normal. The chip is still at full speed, so nothing is slowed down."
+                          // never "nothing is slowed down" with memory full
+                          effect: [named != nil ? "This is normal. The chip is still at full speed" + (memoryFull ? "." : ", so nothing is slowed down.")
                               : "Heat can stay after heavy work, or come from a warm room, a soft surface, or charging. Apple says Macs work best between \(Fmt.temperature(10)) and \(Fmt.temperature(35))."]),
              fixes: [Card.wait(until: nil, now: now, recommended: true)]
                 + (named != nil ? [] : [Fix.guide("air", "Give it air", "This shows how. A hard surface, out of the sun, helps it cool.",
@@ -2819,7 +2822,8 @@ public final class Watcher {
         guard warm || queue != nil else { return nil }
         var lc = LiveCard(id: "heat", pid: nil, card: warmCard(busiest: busiest, memoryFull: memoryFull, together: busy || queue != nil ? together : nil,
                                                               queue: queue, cooledApps: cooledApps, warm: warm, updating: s.updateBehind, cause: s.thermal == "fair" ? s.warmCause : nil, now: now),
-                          details: [], reportSubject: !warm ? "slow from many programs together" : busy ? "warm from many programs together" : "warm with no single cause")
+                          details: [], reportSubject: !warm ? "slow from many programs together" : busy ? "warm from many programs together"
+                            : s.thermal == "fair" && s.warmCause?.cardWords != nil ? "warm with a named cause" : "warm with no single cause")
         lc.heatCause = busy && warm
         lc.slowsMac = queue != nil
         lc.aboutTheMac = true
@@ -2869,7 +2873,8 @@ public final class Watcher {
     /// What's busy, grouped by the app you use that started it: each program with every program it started, up to the
     /// first regular app above it (a build in Terminal counts as Terminal's, a session's tools as the app that ran them);
     /// with none above it, the program on its own. Snow Squirrel itself left out. Busiest first, from a quarter of a core.
-    static func busyGroups(_ tracks: [pid_t: Track], me: pid_t) -> [BusyGroup] {
+    /// `served`: count what macOS's services do for an app (a browser's pages, a virtual machine) as that app's.
+    static func busyGroups(_ tracks: [pid_t: Track], me: pid_t, served: Bool = false) -> [BusyGroup] {
         busyGroups(tracks.compactMap { pid, t -> BusyProgram? in
             guard pid != me, t.cores >= 0.05 else { return nil }
             let above = appAbove(pid)
@@ -2880,8 +2885,18 @@ public final class Watcher {
             var program = BusyProgram(pid: pid, name: name, cores: t.cores, app: app, macOS: path.map(CaseReport.isMacOS) ?? false, bundle: bundle, path: path)
             if let b = bundle { program.held = Protected.reason(appPath: b).map { $0 != .macOS } ?? false }
             else { program.held = Protected.reason(pid: pid) != nil }
+            if served, app == nil, let b = Served.app(pid: pid, path: path), let r = Served.responsiblePID(pid) {
+                return credited(program, to: (r, Served.name(b)), bundle: b)
+            }
             return program
         }, front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
+    }
+    /// A service's work as the app's it was done for, unless an app is already above it.
+    static func credited(_ p: BusyProgram, to app: (pid: pid_t, name: String), bundle: String) -> BusyProgram {
+        guard p.app == nil else { return p }
+        var out = p
+        out.app = app; out.bundle = bundle; out.macOS = false
+        return out
     }
     /// The first app you use at or above a process (itself, or one that started it), or none.
     static func appAbove(_ pid: pid_t) -> (pid: pid_t, name: String, bundle: String?)? {
@@ -2943,13 +2958,16 @@ public final class Watcher {
     private func warmReading(_ s: MacState, me: pid_t) -> WarmCause.Reading? {
         guard s.thermal == "fair", let load = s.chipLoad else { return nil }
         // the busiest on the graphics chip, by the app above it, as the groups are named
-        let drawing = tracks.filter { pid, t in pid != me && t.gpu >= GPU.quietShare && !(Proc.path(pid).map(CaseReport.isMacOS) ?? false) }
         var graphics: [String: Double] = [:]
-        for (pid, t) in drawing {
-            guard let name = Watcher.appAbove(pid)?.name ?? Proc.bsd(pid)?.name else { continue }
+        for (pid, t) in tracks where pid != me && t.gpu >= GPU.quietShare {
+            let path = Proc.path(pid)
+            let served = Served.app(pid: pid, path: path).map(Served.name)
+            // a part of macOS counts only when it draws for an app
+            guard served != nil || !(path.map(CaseReport.isMacOS) ?? false),
+                  let name = served ?? Watcher.appAbove(pid)?.name ?? Proc.bsd(pid)?.name else { continue }
             graphics[name, default: 0] += t.gpu
         }
-        return WarmCause.Reading(groups: Watcher.busyGroups(tracks, me: me), own: tracks[me]?.cores ?? 0,
+        return WarmCause.Reading(groups: Watcher.busyGroups(tracks, me: me, served: true), own: tracks[me]?.cores ?? 0,
                                  measured: tracks.values.reduce(0) { $0 + $1.cores }, cores: s.cores, load: load,
                                  graphics: graphics.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }.map { ($0.key, $0.value) },
                                  fastCharging: Watcher.fastCharging(s), updating: s.updateBehind)

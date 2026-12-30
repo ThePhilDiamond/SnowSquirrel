@@ -149,8 +149,8 @@ public enum WarmCause: Equatable, Sendable {
         let parties = parties(r)
         let all = max(r.load * Double(r.cores), r.measured)
         if let p = parties.first, p.cores >= leaderCores, p.cores >= leaderShare * all { return p.cause }
-        if let current, parties.contains(where: { $0.cause == current && $0.cores >= stayCores && $0.cores >= stayShare * all }) {
-            return current
+        if let current, let p = parties.first(where: { same($0.cause, current) && $0.cores >= stayCores && $0.cores >= stayShare * all }) {
+            return p.cause
         }
         if let g = r.graphics, g.share >= GPU.busyShare { return named(g.name) }
         let working = parties.filter { $0.cores >= severalEach }
@@ -161,6 +161,12 @@ public enum WarmCause: Equatable, Sendable {
         return .nothing
     }
 
+    /// macOS's task may change while macOS's work goes on: the same party.
+    private static func same(_ a: WarmCause, _ b: WarmCause) -> Bool {
+        if case .macOS = a, case .macOS = b { return true }
+        return a == b
+    }
+
     /// Whether the reading no longer supports naming this at all, so it isn't held a moment longer: the charger is off,
     /// the update is done, or the app named has all but stopped or quit.
     static func gone(_ c: WarmCause, _ r: Reading) -> Bool {
@@ -168,11 +174,11 @@ public enum WarmCause: Equatable, Sendable {
         case .charging: return !r.fastCharging
         case .update: return !r.updating
         case .app, .background, .macOS:
-            // macOS's task may change while macOS's work goes on: the same party
-            func same(_ o: WarmCause) -> Bool { if case .macOS = c, case .macOS = o { return true }; return o == c }
-            if let g = r.graphics, g.share >= GPU.quietShare, same(named(g.name)) { return false }
-            return !parties(r).contains { same($0.cause) && $0.cores >= goneCores }
-        case .several, .nothing: return false
+            if let g = r.graphics, g.share >= GPU.quietShare, same(named(g.name), c) { return false }
+            return !parties(r).contains { same($0.cause, c) && $0.cores >= goneCores }
+        // "nothing stands out" is over once the chip is busy
+        case .nothing: return r.load >= ChipLoad.medium
+        case .several: return false
         }
     }
 
@@ -216,7 +222,8 @@ struct WarmCauseHold {
         }
         let since = differs?.since ?? now
         // twice running, so a single odd reading at the end of the wait doesn't take over
-        if now.timeIntervalSince(since) >= Self.wait, differs?.last == read {
+        let waited = now.timeIntervalSince(since)
+        if (waited >= Self.wait && differs?.last == read) || waited >= 2 * Self.wait {
             shown = read; differs = nil
         } else {
             differs = (since, read)
