@@ -41,4 +41,10 @@ public struct SettingsPage: Equatable, Sendable {
     public var tab = SettingsTab.general
 
     public init() {}
+
+    /// Opens Settings on a tab, for a button that leads to it; closing and opening again is back on General, as ever.
+    public mutating func open(on tab: SettingsTab) {
+        isOpen = true
+        self.tab = tab
+    }
 }

@@ -94,7 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         Updater.shared.schedule()
         // first launch: there's no window, so open the panel under the icon with a welcome, once; after an update
         // that brought something worth telling, open it once with what's new
-        if (!UserDefaults.standard.bool(forKey: "welcomed") || WhatsNew.pending != nil) && ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT"] == nil {
+        // (and for a unit's card that asks for it, as a welcome after a relaunch does)
+        if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT"] == nil,
+           PanelCards.opensAtStart() || !UserDefaults.standard.bool(forKey: "welcomed") || WhatsNew.pending != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showPanel() }
         }
         // for measuring the panel's own load on CI (scripts/check-overhead.sh): open it under the icon at launch and leave

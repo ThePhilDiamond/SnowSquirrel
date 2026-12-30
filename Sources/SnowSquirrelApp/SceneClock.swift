@@ -5,7 +5,7 @@ import SnowSquirrelCore
 /// default; paused while the panel is closed; held at the scene's still moment with Reduce motion on; and in a screenshot,
 /// held at COOLHEAD_SNAPSHOT_SCENE_T, or at the still moment without it. A scene that draws once gives `ends`: after that
 /// many seconds its clock stops at the end, so a finished drawing costs nothing.
-struct SceneClock<Content: View>: View {
+@_spi(SnowSquirrelEditions) public struct SceneClock<Content: View>: View {
     let still: Double
     var interval: Double = 1.0 / 20
     var ends: Double? = nil
@@ -18,7 +18,11 @@ struct SceneClock<Content: View>: View {
     @State private var since: Date?
     @State private var done = false
 
-    var body: some View {
+    @_spi(SnowSquirrelEditions) public init(still: Double, interval: Double = 1.0 / 20, ends: Double? = nil, @ViewBuilder content: @escaping (Double) -> Content) {
+        self.still = still; self.interval = interval; self.ends = ends; self.content = content
+    }
+
+    @_spi(SnowSquirrelEditions) public var body: some View {
         Group {
             if let t = SceneTime.heldMoment(still: still, reduceMotion: reduceMotion) {
                 content(t)

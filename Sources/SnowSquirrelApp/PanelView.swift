@@ -1,5 +1,5 @@
 import AppKit
-import SnowSquirrelCore
+@_spi(SnowSquirrelEditions) import SnowSquirrelCore
 import SwiftUI
 
 struct PanelView: View {
@@ -82,6 +82,8 @@ struct PanelView: View {
             // scrolls once it is taller than the limit
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    // what a unit puts first (see PanelCardUnit); nothing in the free build
+                    ForEach(PanelCards.units, id: \.id) { $0.panelCard() }
                     // screenshots can show the welcome beside made-up cards (COOLHEAD_SNAPSHOT_WELCOME)
                     if showsWelcome {
                         WelcomeCard { Whimsy.markDecided(); welcomed = true; WhatsNew.markSeen() }

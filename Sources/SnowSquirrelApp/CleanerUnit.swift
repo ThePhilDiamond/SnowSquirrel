@@ -50,6 +50,7 @@ struct CleanerProNote: View {
                     .buttonStyle(.plain).foregroundStyle(Ink.muted).accessibilityLabel("Close")
             }
             Text(CleanerProNote.words).fixedSize(horizontal: false, vertical: true)
+            ProActions(prominent: true)
             HStack(spacing: 8) {
                 Text("Apple's Storage settings can also clear space.").font(.caption).foregroundStyle(Ink.muted)
                 Spacer(minLength: 0)

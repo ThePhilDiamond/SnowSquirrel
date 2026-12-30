@@ -43,6 +43,17 @@ extension Fixture {
         page.tab = .look
         page.isOpen = true
         seen.append("picked while closed: \(page.tab.rawValue)")
+        // a button that leads to the Pro tab lands on it from closed or already open, and the next opening is General
+        var led = SettingsPage()
+        led.open(on: .pro)
+        let fromClosed = led.tab
+        led.tab = .look
+        led.open(on: .pro)
+        let fromOpen = led.tab
+        led.isOpen = false
+        led.isOpen = true
+        review.append(("settings-opens-on-pro", fromClosed == .pro && fromOpen == .pro && led.tab == .general,
+                       "closed \(fromClosed.rawValue), open \(fromOpen.rawValue), next \(led.tab.rawValue)"))
         review.append(("settings-opens-on-general", seen.allSatisfy { $0.hasSuffix("general") }, seen.joined(separator: "; ")))
         return review
     }
