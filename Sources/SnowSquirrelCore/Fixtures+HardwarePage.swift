@@ -8,7 +8,7 @@ import Foundation
 extension Fixture {
     static func hardwarePageChecks(_ now: Date) -> [(String, Bool, String)] {
         var review: [(String, Bool, String)] = []
-        // This Mac's mini-dashboard (ThisMacDash): Storage, each part, then Memory; short values; problems open by themselves
+        // the Diagnostics page's parts (ThisMacDash): Storage, each part, Memory, then what else there is to read
         do {
             let r = HardwarePage.sample(), parts = HardwarePage.parts(r, now: now)
             let roomy = ThisMac.Space(free: 164_000_000_000, total: 494_000_000_000), tight = ThisMac.Space(free: 5_000_000_000, total: 245_000_000_000)
@@ -23,12 +23,10 @@ extension Fixture {
                            got.map { "\($0.value) (\($0.level))" }.joined(separator: ", ")))
             // only something to act on makes a tile a button: on a healthy Mac, Storage alone (its gigabytes); verbose mode
             // adds the figures; a tile with nothing under it can't be opened
-            var quiet = ThisMacDash.Choice(); quiet.press("ports", t, first: nil)
             func dull(_ tiles: [ThisMacDash.Tile]) -> [String] { tiles.filter { !$0.more }.map(\.id) }
             let wordy = ThisMacDash.tiles(space: roomy, parts: parts, week: calm, verbose: true)
             let tightOnce = PressureHistory.Week(count: 0, minutes: 0, chromeCount: 0, tightCount: 1, tightMinutes: 9)
             review.append(("this-mac-dash-more", dull(t) == ["temps", "drive", "crashes", "ports", "memory"] && dull(wordy) == ["crashes", "ports", "memory"]
-                           && quiet.shown(t, first: nil) == nil && quiet.shown(t, first: "ports") == nil
                            && !ThisMacDash.memory(tightOnce).more && ThisMacDash.memory(tightOnce, verbose: true).more,
                            "nothing under: \(dull(t).joined(separator: ", ")); verbose: \(dull(wordy).joined(separator: ", "))"))
             // a drive nothing backs up opens (for its button) with nothing else under it, its health read or not; Chrome is
@@ -87,41 +85,27 @@ extension Fixture {
                            && said(.crashes).contains("then try Safe Mode") && !said(.crashes).hasSuffix("what to try.")
                            && slowedChrome.count == 2 && ThisMacDash.memoryAdvice(tightOnce).isEmpty,
                            "\(unbacked?.value ?? "-"); \(said(.temps)) | \(said(.ports)) | \(said(.crashes)) | \(slowedChrome.joined(separator: " "))"))
-            // healthy: nothing opens; low space opens Storage; a problem opens before a mere look, wherever it is
-            let healthy = ThisMacDash.openFirst(t)
-            let low = ThisMacDash.openFirst(ThisMacDash.tiles(space: tight, parts: parts, week: calm))
-            let mixed = ThisMacDash.openFirst([.init(id: "storage", symbol: "", name: "", value: "", level: 1),
-                                               .init(id: "ports", symbol: "", name: "", value: "", level: 2)])
-            review.append(("this-mac-dash-opens", healthy == nil && low == "storage" && mixed == "ports",
-                           "healthy \(healthy ?? "none"), low space \(low ?? "none"), look and problem \(mixed ?? "none")"))
-            // presses: the self-opened tile closes and stays closed; another opens and closes; a tile that has gone is not shown
-            let two = [ThisMacDash.Tile(id: "storage", symbol: "", name: "", value: "", level: 1),
-                       ThisMacDash.Tile(id: "ports", symbol: "", name: "", value: "", level: 0)]
-            var c = ThisMacDash.Choice(), seen = [c.shown(two, first: "storage")]
-            for id in ["storage", "ports", "storage", "storage"] { c.press(id, two, first: "storage"); seen.append(c.shown(two, first: "storage")) }
-            review.append(("this-mac-dash-press", seen == ["storage", nil, "ports", "storage", nil], seen.map { $0 ?? "none" }.joined(separator: ", ")))
-            var g = ThisMacDash.Choice(); g.settle("storage"); g.press("ports", two, first: "storage")
-            let gone = g.shown([two[0]], first: "storage"), back = g.shown(two, first: "storage")
-            var shut = ThisMacDash.Choice(); shut.press("ports", two, first: nil); shut.press("ports", two, first: nil)
-            var lone = ThisMacDash.Choice(); lone.settle("ports")
-            review.append(("this-mac-dash-gone", gone == "storage" && back == "ports" && shut.shown(two, first: "storage") == nil
-                           && lone.shown([two[0]], first: "storage") == nil,
-                           "gone \(gone ?? "none"), back \(back ?? "none"), after a close \(shut.shown(two, first: "storage") ?? "none")"))
-            // once settled, a change in the readings moves nothing; before, it follows them; a settled "nothing" stays nothing
-            var s1 = ThisMacDash.Choice(); let early = [s1.shown(two, first: nil), s1.shown(two, first: "ports")]
-            s1.settle("storage"); s1.settle("ports")
-            var s2 = ThisMacDash.Choice(); s2.settle(nil)
-            let held = [s1.shown(two, first: "ports"), s1.shown(two, first: nil), s2.shown(two, first: "ports")]
-            review.append(("this-mac-dash-settles", early == [nil, "ports"] && held == ["storage", "storage", nil],
-                           (early + held).map { $0 ?? "none" }.joined(separator: ", ")))
-            // equal levels: the tile the verdict is about; a more serious one still wins
-            let issue = HardwarePage.sample("issue", now: now)
-            let about = HardwarePage.verdict(issue, now: now).about?.rawValue
-            let its = ThisMacDash.openFirst(ThisMacDash.tiles(space: roomy, parts: HardwarePage.parts(issue, now: now), week: calm), about: about)
-            let worse = ThisMacDash.openFirst([.init(id: "temps", symbol: "", name: "", value: "", level: 2),
-                                               .init(id: "crashes", symbol: "", name: "", value: "", level: 1)], about: "crashes")
-            review.append(("this-mac-dash-verdict", about == "crashes" && its == "crashes" && worse == "temps",
-                           "verdict about \(about ?? "none"), opens \(its ?? "none"), with a hot part \(worse ?? "none")"))
+            // what is worth a look stands open, most serious first and otherwise in the page's order; the rest share a row
+            let low = ThisMacDash.split(ThisMacDash.tiles(space: tight, parts: parts, week: calm))
+            let mixed = ThisMacDash.split([.init(id: "storage", symbol: "", name: "", value: "", level: 1),
+                                           .init(id: "ports", symbol: "", name: "", value: "", level: 0),
+                                           .init(id: "temps", symbol: "", name: "", value: "", level: 2),
+                                           .init(id: "crashes", symbol: "", name: "", value: "", level: 1)])
+            let healthy = ThisMacDash.split(t)
+            review.append(("this-mac-dash-split", healthy.look.isEmpty && healthy.fine == t && low.look.map(\.id) == ["storage"]
+                           && mixed.look.map(\.id) == ["temps", "storage", "crashes"] && mixed.fine.map(\.id) == ["ports"],
+                           "low space \(low.look.map(\.id)), mixed \(mixed.look.map(\.id)) and \(mixed.fine.map(\.id))"))
+            // a part that stood open stays open once it reads fine
+            let stayed = ThisMacDash.split(t, kept: ["ports"])
+            review.append(("this-mac-dash-kept", stayed.look.map(\.id) == ["ports"] && !stayed.fine.contains { $0.id == "ports" } && stayed.fine.count == t.count - 1,
+                           "kept \(stayed.look.map(\.id))"))
+            // the battery, energy, and Claude's last check appear only where there is something to read
+            var worn = BatteryHealth(); worn.maxCapacity = 60
+            let day = 86400.0
+            let extra = ThisMacDash.tiles(space: nil, parts: [], week: calm, battery: worn, energy: true, lastCheck: now.addingTimeInterval(-5 * day), now: now)
+            review.append(("this-mac-dash-extra", extra.map(\.id) == ["memory", "battery", "energy", "claude"] && extra.map(\.level) == [0, 1, 0, 1]
+                           && extra.last?.value == "Last check 5 days ago",
+                           extra.map { "\($0.id): \($0.value) (\($0.level))" }.joined(separator: ", ")))
         }
         func report(_ change: (inout HardwareReport) -> Void) -> HardwareReport {
             var r = HardwarePage.sample(now: now); change(&r); return r

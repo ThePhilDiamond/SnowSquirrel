@@ -308,8 +308,37 @@ extension NSWindow.Level {
 
 enum LoginItem {
     static var on: Bool { SMAppService.mainApp.status == .enabled }
-    static func set(_ on: Bool) {
-        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {}
+    /// Why it isn't as asked, in words for the person; nil when it is. An entry left by an earlier copy can refuse a new
+    /// one, so turning it on tries once more after removing this copy's own.
+    static func set(_ on: Bool) -> String? {
+        var failed = false
+        do {
+            if on {
+                do { try SMAppService.mainApp.register() } catch {
+                    try? SMAppService.mainApp.unregister()
+                    try SMAppService.mainApp.register()
+                }
+            } else { try SMAppService.mainApp.unregister() }
+        } catch { failed = true }
+        return LoginWords.problem(asked: on, on: Self.on, waiting: SMAppService.mainApp.status == .requiresApproval, failed: failed)
+    }
+}
+
+/// The Open at login switch, in Settings and on the welcome: when macOS doesn't do what was asked, a line says so and
+/// opens the list in System Settings.
+struct OpenAtLoginRow: View {
+    @State private var login = LoginItem.on
+    @State private var problem: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SettingSwitch(title: "Open at login", detail: nil, on: Binding(get: { login }, set: { problem = LoginItem.set($0); login = LoginItem.on }))
+            if let problem {
+                Text(problem).font(.caption).foregroundStyle(Ink.warnText).fixedSize(horizontal: false, vertical: true)
+                Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }.controlSize(.small).panelButton()
+            }
+        }
+        // changed in System Settings while the page was closed
+        .onAppear { login = LoginItem.on; if login { problem = nil } }
     }
 }
 
@@ -608,8 +637,6 @@ enum Snapshot {
             if let how = ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_REPORT"] {
                 if how == "held" { Tools.shared.reportAboutHeld = true } else { Watcher.shared.showReport = true }
             }
-            // the Battery tool's page, with a made-up battery when the screenshot uses example cards
-            if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_BATTERY"] != nil { Tools.shared.battery = true }
             // the Hardware tool's page, with made-up hardware (COOLHEAD_SNAPSHOT_HARDWARE=healthy or issue)
             if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_HARDWARE"] != nil { Tools.shared.hardware = true }
             // the Cleaner tool's page, with made-up finds

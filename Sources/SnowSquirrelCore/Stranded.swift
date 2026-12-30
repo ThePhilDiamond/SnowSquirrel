@@ -38,7 +38,7 @@ public enum Stranded {
     /// The two places a stranded program can show, and which of them are Pro's (Phil, 10 December 2026): the line on the
     /// busy-program card, which free copies have; and the Settings list, which also reaches quiet programs. Where the
     /// free and Pro line sits is this one set, the record of which part is whose. The Settings list is not in this repository:
-    /// another edition adds it (see SettingsUnit), so nothing here asks for it; the card line is in every copy.
+    /// another edition adds it (see ThisMacUnit), so nothing here asks for it; the card line is in every copy.
     public enum Part: Equatable { case cardLine, settingsList }
     public static let proOnly: Set<Part> = [.settingsList]
     public static func available(_ part: Part, pro: Bool, proOnly: Set<Part> = Stranded.proOnly) -> Bool {

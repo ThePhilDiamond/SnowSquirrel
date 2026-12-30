@@ -10,7 +10,7 @@ struct HardwareView: View {
     static let memoryKept = "Snow Squirrel keeps when memory was tight on this Mac for 30 days, only to tell whether memory is what slows it. No app names, and nothing leaves your Mac."
 
     let close: () -> Void
-    @State private var showDiagnostics = false
+    @State private var showDiagnostics: Set<String> = []
     /// Verbose mode (see Verbose): the figures with nothing to act on show too.
     @AppStorage(Verbose.key) private var verboseSetting = false
     var verbose: Bool { Verbose.isOnOrSnapshot(verboseSetting) }
@@ -36,9 +36,22 @@ struct HardwareView: View {
     private let serial: String? = PanelView.sampleSnapshot ? "SAMPLE12345" : ThisMac.serial()
     private let space: ThisMac.Space? = StorageSpace.read()
     @State private var copiedSerial = false
-    /// Which tile was pressed open or closed, while the page is open (ThisMacDash.Choice). A screenshot can start with one
-    /// open (COOLHEAD_SNAPSHOT_DASH: a tile's id).
-    @State private var choice = ThisMacDash.Choice()
+    /// Which of the fine ones was pressed open, while the page is open. A screenshot can start with one open
+    /// (COOLHEAD_SNAPSHOT_DASH: a tile's id).
+    @State private var stoodOpen: Set<String> = []
+    @State private var openFine: String? = PanelView.sampleSnapshot ? Snapshot.env["COOLHEAD_SNAPSHOT_DASH"] : nil
+
+    /// This Mac's battery, or in a screenshot a made-up one (never this Mac's own).
+    var battery: BatteryHealth? {
+        guard MacOutline.laptop else { return nil }
+        return PanelView.sampleSnapshot ? BatteryPage.sample : BatteryPage.merge(report: HardwareWatch.shared.report?.battery, mac: Watcher.shared.mac)
+    }
+    var energy: Bool { PowerHistory.available || PanelView.sampleSnapshot }
+    /// When Claude last checked; in a screenshot only a made-up one (COOLHEAD_SNAPSHOT_CHECKED: days ago).
+    var lastCheck: Date? {
+        if PanelView.sampleSnapshot { return Snapshot.env["COOLHEAD_SNAPSHOT_CHECKED"].flatMap(Double.init).map { Date(timeIntervalSinceNow: -$0 * 86400) } }
+        return MaintenanceOffer.lastCheck()
+    }
 
     /// The week's spells of tight memory; in a screenshot made-up ones (COOLHEAD_SNAPSHOT_PRESSURE) or none, never this
     /// Mac's own.
@@ -89,6 +102,8 @@ struct HardwareView: View {
             }
             dashboard
             Divider()
+            SlowedScanSection(watcher: Watcher.shared)
+            Divider()
             WentWrongRow()
             // what a unit adds to this page (see ThisMacUnit); nothing in the free build
             ThisMacSections()
@@ -105,60 +120,62 @@ struct HardwareView: View {
         report.map { HardwarePage.parts($0, thermal: RunningStrip.snapshotThermal ?? Watcher.shared.mac.thermal) } ?? []
     }
 
-    /// The mini-dashboard (ThisMacDash): a small tile for each section, three to a row, then the open one's details under
-    /// them, so the page reads at a glance and is short enough to leave room below. A tile with something wrong opens by
-    /// itself when the page opens; a press opens another, and pressing the open one closes it.
+    /// The page's parts (ThisMacDash): each one worth a look stands open with what to do; the fine ones share one row
+    /// of icons and short names, and a press shows what is behind one.
     @ViewBuilder var dashboard: some View {
         let parts = parts, week = pressureWeek
-        let tiles = ThisMacDash.tiles(space: space, parts: parts, week: week, verbose: verbose)
-        // nothing opens by itself until the report is read; what does then stays (Choice.settle)
-        let first = report.flatMap { ThisMacDash.openFirst(tiles, about: HardwarePage.verdict($0).about?.rawValue) }
-        let shown = picked(tiles, first: first).shown(tiles, first: first)
-        let rows = stride(from: 0, to: tiles.count, by: 3).map { Array(tiles[$0 ..< min($0 + 3, tiles.count)]) }
+        let tiles = ThisMacDash.tiles(space: space, parts: parts, week: week, verbose: verbose,
+                                      battery: battery, energy: energy, lastCheck: lastCheck)
+        let groups = ThisMacDash.split(tiles, kept: stoodOpen)
+        let look = Set(groups.look.map(\.id))
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(rows, id: \.first?.id) { row in
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        ForEach(row, id: \.id) { t in
-                            let tile = DashTile(t: t, open: shown == t.id) { choice.press(t.id, tiles, first: first) }
-                            // only where there is a note: an empty one would take the place of the tile's own hint
-                            if t.id == "memory" { tile.help(Self.memoryKept) } else { tile }
-                        }
-                        // a short last row keeps its tiles a third wide
-                        ForEach(row.count ..< 3, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
-                    }
-                    // one height for the row, so the open tile reaches the bottom of it and joins its pane
-                    .fixedSize(horizontal: false, vertical: true)
-                    if let id = shown, let t = row.first(where: { $0.id == id }) {
-                        details(id, parts: parts, week: week)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("\(t.name) details")
-                            .anchorPreference(key: TabbedPane.Anchors.self, value: .bounds) { ["pane": $0] }
-                            .padding(.top, 8)
+            ForEach(groups.look, id: \.id) { t in
+                VStack(alignment: .leading, spacing: 8) {
+                    heading(t)
+                    details(t.id, parts: parts, week: week)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.edge, lineWidth: 1))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(t.name) details")
+            }
+            if !groups.fine.isEmpty {
+                Text("Healthy").font(.caption.weight(.semibold)).foregroundStyle(Ink.muted)
+                    .padding(.top, groups.look.isEmpty ? 0 : 4).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .top, spacing: 2) {
+                    ForEach(groups.fine, id: \.id) { t in
+                        FinePart(t: t, open: openFine == t.id) { openFine = openFine == t.id ? nil : t.id }
                     }
                 }
-                .backgroundPreferenceValue(TabbedPane.Anchors.self) { anchors in
-                    GeometryReader { g in
-                        if let tab = anchors["tab"], let pane = anchors["pane"] {
-                            let shape = TabbedPane(tab: g[tab], pane: g[pane])
-                            shape.fill(Color.primary.opacity(0.05))
-                            shape.stroke(Ink.accent, lineWidth: 1.5)
-                        }
+                if let t = groups.fine.first(where: { $0.id == openFine }) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        heading(t)
+                        details(t.id, parts: parts, week: week)
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("\(t.name) details")
                 }
             }
         }
-        .onAppear { if report != nil { choice.settle(first) } }
-        .onChange(of: report != nil) { read in if read { choice.settle(first) } }
+        .onAppear { stoodOpen.formUnion(look) }
+        .onChange(of: look) { stoodOpen.formUnion($0) }
     }
 
-    /// `choice`, or in a screenshot that asks for a tile (COOLHEAD_SNAPSHOT_DASH), the choice after a press on it.
-    func picked(_ tiles: [ThisMacDash.Tile], first: String?) -> ThisMacDash.Choice {
-        var c = choice
-        if PanelView.sampleSnapshot, let id = Snapshot.env["COOLHEAD_SNAPSHOT_DASH"], c.shown(tiles, first: first) != id { c.press(id, tiles, first: first) }
-        return c
+    /// A part's name and what it reads, over its details.
+    func heading(_ t: ThisMacDash.Tile) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: t.symbol).font(.callout.weight(.semibold)).levelInk(t.level)
+            Text(t.name).font(.callout.weight(.semibold))
+            Spacer(minLength: 8)
+            Text(t.value).font(.callout).levelInk(t.level, otherwise: t.level > 0 ? nil : Ink.muted, word: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// The open tile's details, under it: only what the tile doesn't already say, so no name or value again.
@@ -186,6 +203,12 @@ struct HardwareView: View {
                     }
                 }
             }
+        } else if id == "battery", let battery {
+            BatteryDetails(battery: battery)
+        } else if id == "energy" {
+            EnergyWeek(sample: PanelView.sampleSnapshot ? EnergyWeek.snapshotSample : nil, screenshot: PanelView.sampleSnapshot)
+        } else if id == "claude", let at = lastCheck {
+            lines([MaintenanceOffer.stale(at, now: Date()) ? MaintenanceOffer.stopped : MaintenanceOffer.checking])
         } else if id == "memory" {
             // from the history kept for that one purpose (see PressureHistory): the tile says how often, so this says how
             // long, and what to do
@@ -217,7 +240,7 @@ struct HardwareView: View {
                 }
             }
             // Apple's own test, after a crash or for a failing drive
-            if p.test { diagnostics }
+            if p.test { diagnostics(p.kind.rawValue) }
         }
     }
 
@@ -228,7 +251,7 @@ struct HardwareView: View {
     }
 
     /// How to run Apple Diagnostics, folded: it tests what can't be read from inside macOS, the memory among it.
-    @ViewBuilder var diagnostics: some View {
+    @ViewBuilder func diagnostics(_ id: String) -> some View {
             HStack(spacing: 8) {
                 Image(systemName: "memorychip")
                 VStack(alignment: .leading, spacing: 1) {
@@ -236,11 +259,11 @@ struct HardwareView: View {
                     Text("Tests what apps cannot, such as memory.").font(.caption).foregroundStyle(Ink.muted)
                 }
                 Spacer()
-                Button(showDiagnostics ? "Hide" : "How to run it") { showDiagnostics.toggle() }
+                Button(showDiagnostics.contains(id) ? "Hide" : "How to run it") { showDiagnostics.formSymmetricDifference([id]) }
                     .panelButton().controlSize(.small)
                     .help("Apple Diagnostics tests what Snow Squirrel cannot read from inside macOS, such as the memory.")
             }
-            if showDiagnostics {
+            if showDiagnostics.contains(id) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Hardware.limits(appleSilicon: report?.appleSilicon ?? true), id: \.self) {
                         Text($0).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
@@ -250,83 +273,31 @@ struct HardwareView: View {
     }
 }
 
-/// One tile of This Mac's mini-dashboard: its symbol and name small, its value under them in its level's color. A tile
-/// with details is a button, with an edge and an arrow; the open one loses its edge to TabbedPane, which draws it and its
-/// pane as one tab. A tile with nothing more to say is only a readout.
-struct DashTile: View {
+/// One of the fine parts in the Diagnostics page's row: its symbol over its short name.
+struct FinePart: View {
     let t: ThisMacDash.Tile
     let open: Bool
     let press: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        if t.more {
-            Button(action: press) { face }
-                .buttonStyle(.plain)
-                .onHover { hovering = $0 }
-                // one element for VoiceOver: what it is, its value and level, and that it's open
-                .accessibilityLabel(t.name)
-                .accessibilityValue(spoken)
-                .accessibilityHint(open ? "Hides the details" : "Shows the details")
-                .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
-        } else {
-            face.accessibilityElement(children: .ignore).accessibilityLabel(t.name).accessibilityValue(spoken)
-        }
-    }
-
-    /// No word at level 0: "Not read, good" or "Tight 4 times, good" would say more than the page does.
-    var spoken: String { t.value + ["", ", worth a look", ", needs a look"][min(max(t.level, 0), 2)] }
-
-    var face: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Image(systemName: t.symbol).font(.caption.weight(.semibold)).levelInk(t.level)
-                Text(t.name).font(.caption).foregroundStyle(Ink.muted).lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if t.more {
-                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(Ink.muted).accessibilityHidden(true)
-                }
+        Button(action: press) {
+            VStack(spacing: 3) {
+                Image(systemName: t.symbol).font(.body).levelInk(0).frame(height: 18)
+                Text(t.id == "temps" ? "Heat" : t.id == "crashes" ? "Crashes" : t.name)
+                    .font(.caption2).foregroundStyle(Ink.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
-            Text(t.value).font(.callout.weight(.semibold)).levelInk(t.level, otherwise: t.level > 0 ? nil : Ink.text, word: true)
-                .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .background(Color.primary.opacity(open ? 0.12 : hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(open ? .clear : Color.primary.opacity(hovering ? 0.08 : 0.05), in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(t.more && !open ? Ink.edge : .clear, lineWidth: 1))
-        .contentShape(Rectangle())
-        .anchorPreference(key: TabbedPane.Anchors.self, value: .bounds) { open ? ["tab": $0] : [:] }
-    }
-}
-
-/// The open tile and the pane of its details as one outline: a tab standing on the pane, whichever of the three places
-/// it is in.
-struct TabbedPane: Shape {
-    let tab: CGRect
-    let pane: CGRect
-
-    struct Anchors: PreferenceKey {
-        static let defaultValue: [String: Anchor<CGRect>] = [:]
-        static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
-            value.merge(nextValue()) { _, new in new }
-        }
-    }
-
-    func path(in _: CGRect) -> Path {
-        // clockwise from the tab's top left; a tab at an end runs straight down into the pane's side
-        var corners = [CGPoint(x: tab.minX, y: tab.minY), CGPoint(x: tab.maxX, y: tab.minY)]
-        if pane.maxX - tab.maxX > 1 { corners += [CGPoint(x: tab.maxX, y: pane.minY), CGPoint(x: pane.maxX, y: pane.minY)] }
-        corners += [CGPoint(x: pane.maxX, y: pane.maxY), CGPoint(x: pane.minX, y: pane.maxY)]
-        if tab.minX - pane.minX > 1 { corners += [CGPoint(x: pane.minX, y: pane.minY), CGPoint(x: tab.minX, y: pane.minY)] }
-        var path = Path()
-        let first = corners[0], last = corners[corners.count - 1]
-        path.move(to: CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2))
-        for (i, corner) in corners.enumerated() {
-            path.addArc(tangent1End: corner, tangent2End: corners[(i + 1) % corners.count], radius: 7)
-        }
-        path.closeSubpath()
-        return path
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("\(t.name): \(t.value)")
+        .accessibilityLabel(t.name)
+        .accessibilityValue(t.value)
+        .accessibilityHint(open ? "Hides the details" : "Shows the details")
     }
 }
 

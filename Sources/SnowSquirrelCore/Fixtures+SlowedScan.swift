@@ -497,10 +497,53 @@ extension Fixture {
         // an em-dash or an exclamation mark
         do {
             let f = SlowedScan.Found(pid: 1, start: 0, name: "Dropbox")
-            let all = [SlowedScan.title(f), SlowedScan.detail, SlowedScan.before, SlowedScan.none, SlowedScan.noneDetail]
+            let all = [SlowedScan.title(f), SlowedScan.detail, SlowedScan.before, SlowedScan.none, SlowedScan.noneDetail,
+                       SlowedScan.onlyMacOS, SlowedScan.macOSLine(1), SlowedScan.macOSLine(3)]
             let says = SlowedScan.title(f) == "Dropbox is running slowed by something" && SlowedScan.detail.contains("no record of slowing it")
             let never = !all.contains { $0.lowercased().contains("slowed by snow squirrel") || $0.contains("\u{2014}") || $0.contains("!") }
             out.append(("slowed-scan-panel-words", says && never, "says by something \(says); never by Snow Squirrel, no em-dash or exclamation mark \(never)"))
+        }
+
+        // which programs count as macOS's own: its background parts, and never the apps and tools a person runs
+        do {
+            let theirs = ["/System/Library/PrivateFrameworks/x.framework/duetexpertd", "/usr/libexec/diagnostics_agent",
+                          "/usr/sbin/filecoordinationd", "/sbin/launchd", "/Library/Apple/System/Library/x"]
+            let yours = ["/Applications/Dropbox.app/Contents/MacOS/Dropbox", "/System/Applications/Mail.app/Contents/MacOS/Mail", "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+                         "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
+                         "/usr/bin/python3", "/bin/sleep", "/opt/homebrew/bin/node", "/usr/local/bin/x", "/Users/x/System/tool", ""]
+            let right = theirs.allSatisfy(SlowedScan.isMacOSBackground) && !yours.contains(where: SlowedScan.isMacOSBackground)
+            out.append(("slowed-scan-macos-own", right, "macOS's background parts told from the apps and tools a person runs \(right)"))
+        }
+        // and the scan carries it with each program found
+        do {
+            if let s = sleeper() {
+                defer { s.terminate() }
+                let found = SlowedScan.find(known: [], pids: [s.processIdentifier, getppid()], isSlow: { _ in true })
+                let marked = found.first { $0.pid == s.processIdentifier }?.macOS == false
+                out.append(("slowed-scan-marks", marked, "a tool a person started is not marked as macOS's own \(marked)"))
+            } else {
+                out.append(("slowed-scan-marks", false, "no test program started"))
+            }
+        }
+
+        // a refused update check says why, and our own message is what reaches the screen
+        do {
+            let none = UpdateCheck.refusedMessage(status: 404) == "no release has been published yet"
+            let other = UpdateCheck.refusedMessage(status: 500) == "the update server answered with error 500"
+            out.append(("update-refused-words", none && other, "no release yet \(none); another refusal gives its number \(other)"))
+        }
+
+        // Open at login: silent when macOS did as asked, and a line that says where to go when it didn't
+        do {
+            func say(_ asked: Bool, _ on: Bool, waiting: Bool = false, failed: Bool = false) -> String? {
+                LoginWords.problem(asked: asked, on: on, waiting: waiting, failed: failed)
+            }
+            let fine = say(true, true) == nil && say(false, false) == nil && say(false, false, failed: true) == nil
+            let held = say(true, false, waiting: true)?.contains("waiting for your OK") == true
+            let notOn = say(true, false, failed: true)?.contains("did not turn this on") == true && say(true, false) != nil
+            let notOff = say(false, true)?.contains("did not turn this off") == true
+            out.append(("open-at-login-words", fine && held && notOn && notOff,
+                        "quiet when done \(fine); held for your OK \(held); not turned on \(notOn); not turned off \(notOff)"))
         }
         return out
     }

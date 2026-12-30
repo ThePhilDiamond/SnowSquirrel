@@ -10,7 +10,10 @@ public enum StorageChoice {
     public static func applies(to fix: Fix) -> Bool { fix.id == MemoryAdvice.freeDisk.id }
 
     /// With Pro the Cleaner comes first; without it, the free way does. The first is the one open to start with.
-    public static func tabs(pro: Bool) -> [Tab] { pro ? [.cleaner, .macOS] : [.macOS, .cleaner] }
+    /// Where the Cleaner has looked and has under a gigabyte to offer, it does not lead either.
+    public static func tabs(pro: Bool, found: UInt64? = nil) -> [Tab] {
+        pro && (found ?? .max) >= 1_000_000_000 ? [.cleaner, .macOS] : [.macOS, .cleaner]
+    }
 
     public static func lead(_ tab: Tab) -> String {
         tab == .macOS ? "You pick through your files yourself:" : "The Cleaner does the looking for you, including in folders macOS hides:"

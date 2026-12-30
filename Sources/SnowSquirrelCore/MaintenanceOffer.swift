@@ -6,6 +6,9 @@ public enum MaintenanceOffer {
     /// Set by Not now or Done on the card, and by turning its switch off in Settings.
     public static let dismissedKey = "maintenanceCardDismissed"
 
+    /// Set when a first check has been seen, which puts the card away that once; its switch in Settings brings it back.
+    public static let seenKey = "maintenanceChecksSeen"
+
     public static let title = "Let Claude watch for stuck work"
     public static let body = "Paste this prompt into a new Claude thread. Claude then checks for stuck work, runaway programs, and full storage."
     public static let note = "The prompt tells Claude to ask before it changes anything. Checks use some of your AI allowance."
@@ -19,6 +22,28 @@ public enum MaintenanceOffer {
         var folder: ObjCBool = false
         return FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude").path, isDirectory: &folder) && folder.boolValue
     }
+
+    /// When Claude last wrote down a check, as the prompt has it do (a row in mac-maintenance/readings.csv for each).
+    /// Only the file's date is read, never what is in it. Nil before the first check.
+    public static func lastCheck(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Date? {
+        let file = home.appendingPathComponent("mac-maintenance/readings.csv")
+        return (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    }
+
+    /// The prompt asks for a full check once a day, so three days without one means it has stopped.
+    public static func stale(_ at: Date, now: Date) -> Bool { now.timeIntervalSince(at) > 3 * 86400 }
+    /// Stale, but not for so long that the person has plainly stopped them, or never scheduled any.
+    public static func worthALook(_ at: Date, now: Date) -> Bool { stale(at, now: now) && now.timeIntervalSince(at) < 14 * 86400 }
+
+    /// "Checked today", "Checked yesterday", "Last check 5 days ago".
+    public static func checkedValue(_ at: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 0
+        if stale(at, now: now) { return "Last check \(days) days ago" }
+        return days <= 0 ? "Checked today" : days == 1 ? "Checked yesterday" : "Checked \(days) days ago"
+    }
+
+    public static let checking = "Claude is checking this Mac with the prompt."
+    public static let stopped = "No check for a few days. If you scheduled them, ask that thread to set them up again, since a schedule can be lost when the Claude app restarts."
 
     /// The card waits while the welcome, What's new, or Whimsy's card is up, and never comes back once dismissed.
     public static func shows(found: Bool, dismissed: Bool, otherNews: Bool) -> Bool { found && !dismissed && !otherNews }

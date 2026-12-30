@@ -48,8 +48,11 @@ final class Updater {
         do {
             var req = URLRequest(url: Updater.latestURL)
             req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, _) = try await URLSession.shared.data(for: req)
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let (data, response) = try await URLSession.shared.data(for: req)
+            if let code = (response as? HTTPURLResponse)?.statusCode, code != 200 {
+                throw Problem(UpdateCheck.refusedMessage(status: code))
+            }
+            guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let tag = json["tag_name"] as? String, let assets = json["assets"] as? [[String: Any]] else {
                 throw Problem("GitHub's answer was not readable")
             }
@@ -157,5 +160,5 @@ final class Updater {
         guard p.terminationStatus == 0 else { throw Problem("a check on the download failed (\((tool as NSString).lastPathComponent))") }
     }
 
-    struct Problem: Error { let message: String; init(_ m: String) { message = m } }
+    struct Problem: LocalizedError { let message: String; init(_ m: String) { message = m }; var errorDescription: String? { message } }
 }

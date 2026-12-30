@@ -9,6 +9,7 @@ struct PanelView: View {
     @ObservedObject private var tidyNotes = TidyNotes.shared
     @AppStorage("welcomed") private var welcomed = false
     @AppStorage(MaintenanceOffer.dismissedKey) private var maintenanceDismissed = false
+    @AppStorage(MaintenanceOffer.seenKey) private var maintenanceSeen = false
     @AppStorage(Whimsy.key) private var whimsy = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // a screenshot limited to some cards shows neither, so it shows the cards as anyone would see them day to day
@@ -109,8 +110,6 @@ struct PanelView: View {
                         SettingsView(watcher: watcher)
                     } else if tools.trusted {
                         TrustedView(watcher: watcher)
-                    } else if tools.battery {
-                        BatteryView(watcher: watcher, close: { tools.battery = false })
                     } else if tools.hardware {
                         ThisMacPage(close: { tools.hardware = false })
                     } else if tools.cleaner {
@@ -130,7 +129,7 @@ struct PanelView: View {
                         // a prompt for someone who uses Claude Code, under what needs attention (see MaintenanceOffer)
                         if MaintenanceOffer.shows(found: MaintenanceOffer.offered,
                                                   // a screenshot that asks for the card shows it whatever this Mac chose
-                                                  dismissed: maintenanceDismissed && Snapshot.env["COOLHEAD_SNAPSHOT"] == nil,
+                                                  dismissed: (maintenanceDismissed && Snapshot.env["COOLHEAD_SNAPSHOT"] == nil),
                                                   otherNews: showsWelcome || whatsNew != nil || askWhimsy) {
                             MaintenanceCard { maintenanceDismissed = true }
                         }
@@ -167,6 +166,10 @@ struct PanelView: View {
             .background(BarFrost.bar)
         }
         .frame(width: PanelView.width + extra)
+        .onAppear {
+            guard !maintenanceSeen, Snapshot.env["COOLHEAD_SNAPSHOT"] == nil, MaintenanceOffer.lastCheck() != nil else { return }
+            maintenanceSeen = true; maintenanceDismissed = true
+        }
         // macOS's own controls (filled buttons) in Cool blue too, not the Mac's accent color (see Ink.accent)
         .tint(Ink.accent)
         // the panel's window takes exactly this size, growing and shrinking with it (see PanelSize)
@@ -247,7 +250,7 @@ struct PanelView: View {
     }
 
     var toolOpen: Bool {
-        network.shown || tools.settings || tools.trusted || tools.battery || tools.hardware || tools.cleaner
+        network.shown || tools.settings || tools.trusted || tools.hardware || tools.cleaner
             || watcher.showReport
     }
 
@@ -746,7 +749,7 @@ struct CardView: View {
         if Watcher.canWait(live) {
             Menu {
                 Text("Check back in…")
-                ForEach([(10, "10 minutes"), (30, "30 minutes"), (60, "1 hour")], id: \.0) { m, label in
+                ForEach([(10, "10 minutes"), (30, "30 minutes"), (60, "1 hour"), (1440, "1 day")], id: \.0) { m, label in
                     Button(label) { watcher.snooze(live, until: Date().addingTimeInterval(Double(m) * 60)) }
                 }
                 // the memory card offers no trust, which can't calm it (see Watcher.applyMemoryTrust), but undoes it
@@ -818,7 +821,7 @@ struct CardView: View {
                 .accessibilityLabel((red ? "Serious. " : "") + words)
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if open { clockMenu }
+                clockMenu
             }
             flags
             face
@@ -1712,7 +1715,6 @@ enum WhatsNew {
 struct WelcomeCard: View {
     let done: () -> Void
     @AppStorage("iconStyle") private var iconStyle = "badge"
-    @State private var login = LoginItem.on
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1727,7 +1729,7 @@ struct WelcomeCard: View {
             Text("Pick your menu bar icon").font(.callout.weight(.medium))
             IconStylePicker(style: $iconStyle)
                 .onChange(of: iconStyle) { NotificationCenter.default.post(name: MenuIcon.changed, object: nil) }
-            SettingSwitch(title: "Open at login", detail: nil, on: Binding(get: { login }, set: { LoginItem.set($0); login = LoginItem.on }))
+            OpenAtLoginRow()
             WhimsyRow()
             // offered at the start to people who use Chrome, so they find the extension while setting up Snow Squirrel
             if let rows = ChromeRows.view(welcome: true) { rows }

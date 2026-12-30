@@ -17,6 +17,15 @@ public enum SlowedScan {
         /// When it started, as seconds since 1970, so Undo only acts on this program and not another given its number.
         public let start: Double
         public let name: String
+        /// Part of macOS running in the background, which macOS slows on purpose (see `isMacOSBackground`).
+        public var macOS = false
+    }
+
+    /// Whether the program at `path` is one of macOS's own background programs. The apps that come with macOS
+    /// (Mail, Music, Safari) are not: a person knows them by name. Nor are its command-line tools, which a person runs.
+    public static func isMacOSBackground(_ path: String) -> Bool {
+        if path.contains("/System/Applications/") || path.contains("/CoreServices/Finder.app/") { return false }
+        return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) }
     }
 
     /// Your programs at background priority (`slow`, by default the scheduling priority at or below the background band)
@@ -27,7 +36,7 @@ public enum SlowedScan {
             guard p != me, p > 1, let b = Proc.bsd(p), b.uid == uid, isSlow(p) else { return nil }
             let st = b.start.timeIntervalSince1970
             guard !known.contains(where: { $0.pid == p && abs($0.start - st) < 1 }) else { return nil }
-            return Found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name)
+            return Found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name, macOS: isMacOSBackground(Proc.path(p) ?? ""))
         }
     }
 
@@ -38,6 +47,12 @@ public enum SlowedScan {
     public static let before = "Looks for programs running slowly that Snow Squirrel did not slow. Changes nothing until you press Undo."
     public static let none = "No programs are running slowed that Snow Squirrel does not know about"
     public static let noneDetail = "A program that has only just started can take a moment to show."
+
+    /// The words where only macOS's own are found, and the line that shows or hides them.
+    public static let onlyMacOS = "Only parts of macOS are running slowed"
+    public static func macOSLine(_ n: Int) -> String {
+        n == 1 ? "1 part of macOS is running slowed, which is usually on purpose" : "\(n) parts of macOS are running slowed, which is usually on purpose"
+    }
 
     /// What one line of the report says.
     public static func words(_ f: Found) -> String {

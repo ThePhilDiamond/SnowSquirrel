@@ -152,6 +152,7 @@ extension Fixture {
         let lower = tiles.filter { $0.hasPrefix("local ") || $0.hasPrefix("web ") || $0.hasPrefix("background ") || $0.hasPrefix("part of") }
         // making room: the free way first without Pro, the Cleaner first with it, and nothing said of an amount not found
         let room = StorageChoice.tabs(pro: false) == [.macOS, .cleaner] && StorageChoice.tabs(pro: true) == [.cleaner, .macOS]
+            && StorageChoice.tabs(pro: true, found: 300_000_000) == [.macOS, .cleaner] && StorageChoice.tabs(pro: true, found: 1_000_000_000) == [.cleaner, .macOS]
             && StorageChoice.applies(to: MemoryAdvice.freeDisk) && !StorageChoice.applies(to: Card.share)
             && StorageChoice.found(nil) == nil && StorageChoice.found(99_999_999) == nil
             && StorageChoice.found(12_000_000_000) == "Found on this Mac: 12 GB."
