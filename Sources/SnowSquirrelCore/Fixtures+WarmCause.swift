@@ -162,6 +162,21 @@ extension Fixture {
             card.map { $0.headline.contains("nothing works hard right now. Let it cool.") && $0.fixes.contains { $0.id == "air" } } ?? false
         }
         out.append(("warm-cause-card-asks-nothing", calm && kept, "named \(calm): \(quiet.first.map(words) ?? "none"); unchanged otherwise \(kept)"))
+
+        // each named cause is said once on its card: on its line, never again beneath it, collapsed or opened
+        let once = named.map { c -> (Bool, String) in
+            var m = MacState(); m.thermal = "fair"; m.chipLoad = 0.2; m.cores = 8; m.warmCause = c
+            guard let lc = Watcher.warmLive(m, together: [], busiest: ("node", 0.4), now: now), let words = c.cardWords else { return (false, "no card") }
+            let w = PanelWords.watching(lc), line = "\(w.what): \(w.why)"
+            let under = [false, true].flatMap { v in
+                [v ? lc.card.verboseExplanation : lc.card.explanation, PanelWords.openedHeadline(lc.card, verbose: v) ?? ""]
+            }
+            let sentence = "This is normal. The chip is still at full speed, so nothing is slowed down."
+            let ok = line == "Your Mac: " + words.dropFirst(3) && under == [sentence, "", sentence, ""]
+            return (ok, "\(line) / \(under.joined(separator: " | "))")
+        }
+        let unnamed = made("fair", nil).map { PanelWords.openedHeadline($0) == $0.headline } ?? false
+        out.append(("warm-cause-said-once", once.count == 6 && once.allSatisfy(\.0) && unnamed, once.map(\.1).joined(separator: " // ")))
         return out
     }
 }

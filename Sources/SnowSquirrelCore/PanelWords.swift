@@ -62,6 +62,11 @@ public enum PanelWords {
         return "\(s.name): \(s.state)"
     }
 
+    /// The headline as the opened card says it above its reason and details; nil where the line already has said it.
+    public static func openedHeadline(_ card: Card, verbose: Bool = false) -> String? {
+        card.saidByLine ? nil : verbose ? card.verboseHeadline : card.headline
+    }
+
     // MARK: - A Monitoring line
 
     /// What and why, for one line under Monitoring: the program, and what it is doing that makes it busy, from the card's

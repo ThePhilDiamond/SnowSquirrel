@@ -2787,14 +2787,16 @@ public final class Watcher {
         let named = cause?.cardWords
         var calm = Card(state: .working,
              CardTemplate("Your Mac", .words(named ?? "is warm, but nothing works hard right now"), named != nil ? .normal : .letItCool,
-                          evidence: [busiest.map { "The busiest program is \($0.0), at about \(Fmt.cores($0.1))." }, named != nil ? nil : memory].compactMap { $0 },
+                          evidence: named != nil ? [] : [busiest.map { "The busiest program is \($0.0), at about \(Fmt.cores($0.1))." }, memory].compactMap { $0 },
                           // rule 8: with little load, heat is the room, the surface or the charger (Apple 102336: 10 to 35°C)
-                          effect: [named != nil ? "The chip is still at full speed, so the warmth slows nothing down."
+                          effect: [named != nil ? "This is normal. The chip is still at full speed, so nothing is slowed down."
                               : "Heat can stay after heavy work, or come from a warm room, a soft surface, or charging. Apple says Macs work best between \(Fmt.temperature(10)) and \(Fmt.temperature(35))."]),
              fixes: [Card.wait(until: nil, now: now, recommended: true)]
                 + (named != nil ? [] : [Fix.guide("air", "Give it air", "This shows how. A hard surface, out of the sun, helps it cool.",
                                steps: ["Move it onto a hard, flat surface. A bed, sofa, or lap traps heat.", "Keep it out of the sun, with nothing over its vents.", "If you have a stand that lifts it, use it."], recommended: true)]))
         if case .app(let n)? = cause { calm.names = [n] }
+        // the line already says the cause, so the opened card doesn't say it again (the owner, 30 December 2026)
+        calm.saidByLine = named != nil
         return calm
     }
 

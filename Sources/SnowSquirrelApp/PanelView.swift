@@ -964,9 +964,11 @@ struct CardView: View {
         let others = card.fixes.filter { $0.id != onFace?.id }
         // with nothing recommended, the options are the point of opening it
         let all = showAll || onFace == nil
-        Divider()
-        Text(verbose ? live.card.verboseHeadline : live.card.headline).font(.callout.weight(.medium))
-            .fixedSize(horizontal: false, vertical: true)
+        // where the line has said the headline, neither it nor the rule over it
+        if let headline = PanelWords.openedHeadline(live.card, verbose: verbose) {
+            Divider()
+            Text(headline).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        }
         if copies > 1, let n = live.card.names.first {
             Text("\(copies) copies of \(n) are running; this is one.").font(.caption).foregroundStyle(Ink.muted)
         }
