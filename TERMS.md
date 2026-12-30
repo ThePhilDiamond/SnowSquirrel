@@ -1,6 +1,6 @@
 # Terms of use
 
-Last changed: 28 December 2026
+Last changed: 30 December 2026
 
 These terms are between you and Philip Diamond, the maintainer of Snow Squirrel ("the Maintainer"). They cover your use of Snow Squirrel: the app, including the Snow Squirrel Pro parts inside it, its command-line tool `snowsquirrel`, the downloads at snowsquirrel.app and on this repository's Releases page, and this repository. By using Snow Squirrel you agree to them; if you do not agree, do not use it.
 
@@ -35,7 +35,7 @@ A card is Snow Squirrel's best judgement from what macOS lets it read at that mo
 
 ## You decide what to do
 
-Snow Squirrel changes something only when you press a button, and what you choose to do, with Snow Squirrel or because of what it showed you, is your decision and your responsibility. That includes stopping or force quitting a process, quitting an app, running a process cooler or pausing it, turning off a background helper, setting Chrome's memory limit, restarting a browser, leaving a folder out of Time Machine, and anything you delete, change, or install yourself. Some of these lose unsaved work or stop what a program was doing, and some cannot be undone. Snow Squirrel marks the ones it knows of with Caution, but an option without that tag can still have consequences. Keep backups of what matters to you before you act. Also, if you use Snow Squirrel on a Mac that is not yours, such as one your employer or a client owns, you're responsible for having permission to act on it.
+Snow Squirrel changes something only when you press a button, or when a rule or setting you turned on does it for you, and what you choose to do, with Snow Squirrel or because of what it showed you, is your decision and your responsibility. That includes stopping or force quitting a process, quitting an app, running a process cooler or pausing it, turning off a background helper, setting Chrome's memory limit, restarting a browser, leaving a folder out of Time Machine, and anything you delete, change, or install yourself. Some of these lose unsaved work or stop what a program was doing, and some cannot be undone. Snow Squirrel marks the ones it knows of with Caution, but an option without that tag can still have consequences. Keep backups of what matters to you before you act. Also, if you use Snow Squirrel on a Mac that is not yours, such as one your employer or a client owns, you're responsible for having permission to act on it.
 
 ## No advice, no support
 
