@@ -37,9 +37,19 @@ extension Fixture {
 
         let froze = WentWrong.checked(report(.froze), calendar: cal, now: today)
         out.append(("went-wrong-checked-words",
-                    froze == "Yesterday from 7:30pm to 10:30pm: startup and shutdown times, sleep and wake, freeze and stall reports, and low-memory reports."
+                    froze == "Yesterday from 7:30pm to 10:30pm: startup and shutdown times, sleep and wake, freeze and stall reports, and low-memory reports. Copying the records includes the whole startup history, not only that time."
                         && WentWrong.checked(report(.wifi), calendar: cal, now: today).contains("the Wi-Fi log from 8:15pm to 8:45pm (administrator accounts)"),
                     froze))
+
+        let whole = WentWrong.Problem.allCases.map { WentWrong.checked(report($0), calendar: cal, now: today) }
+        out.append(("went-wrong-whole-histories",
+                    zip(WentWrong.Problem.allCases, whole).allSatisfy { p, words in
+                        let said = ["startup and update", "startup", "update"].first { words.contains("the whole \($0) history") }
+                        let want: String? = [.restarted, .other].contains(p) ? "startup and update"
+                            : p == .froze ? "startup" : [.app, .bluetooth].contains(p) ? "update" : nil
+                        return said == want
+                    },
+                    "What gets checked names each history that is copied whole, and no other"))
 
         let commands = WentWrong.Problem.allCases.map { WentWrong.command(report($0, app: $0 == .app ? word : nil), calendar: cal) }
         let harmless = !commands.contains { c in [" rm ", "sudo", " mv ", "curl"].contains { c.contains($0) } }

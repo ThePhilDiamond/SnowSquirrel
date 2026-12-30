@@ -97,10 +97,11 @@ public enum WentWrong {
         let w = window(r), l = logWindow(r)
         let from = "\(day(w.from, calendar: calendar, now: now)) from \(clock(w.from, calendar)) to \(clock(w.to, calendar))"
         let near = "from \(clock(l.from, calendar)) to \(clock(l.to, calendar))"
+        let history = wholeHistory(r.problem)
         switch r.problem {
-        case .froze: return "\(from): startup and shutdown times, sleep and wake, freeze and stall reports, and low-memory reports."
-        case .restarted: return "\(from): startup and shutdown times, sleep, wake, and battery, crash reports of the Mac, and updates installed."
-        case .app: return "\(from): crash and freeze reports for \(r.app?.name ?? "the app you pick"), low-memory reports, and updates installed."
+        case .froze: return "\(from): startup and shutdown times, sleep and wake, freeze and stall reports, and low-memory reports.\(history)"
+        case .restarted: return "\(from): startup and shutdown times, sleep, wake, and battery, crash reports of the Mac, and updates installed.\(history)"
+        case .app: return "\(from): crash and freeze reports for \(r.app?.name ?? "the app you pick"), low-memory reports, and updates installed.\(history)"
         case .slow, .hot: return "\(from): reports naming a program that used too much processor, low-memory reports, memory history, and free space."
         case .wifi:
             return "\(from): when the Mac slept and woke.\n\nAlso the Wi-Fi log \(near) (administrator accounts). "
@@ -108,13 +109,19 @@ public enum WentWrong {
                 + "retrieve it yourself with the free Terminal command. Either way, it stays on your Mac and is not sent to "
                 + "anyone, including us, unless you send it."
         case .bluetooth:
-            return "\(from): when the Mac slept and woke, and updates installed.\n\nAlso the Bluetooth log \(near) "
+            return "\(from): when the Mac slept and woke, and updates installed.\(history)\n\nAlso the Bluetooth log \(near) "
                 + "(administrator accounts), your paired devices, and their battery levels. Snow Squirrel does not normally "
                 + "use these. It retrieves them only when you save a Pro report, or you retrieve them yourself with the free "
                 + "Terminal command. Either way, they stay on your Mac and are not sent to anyone, including us, unless you "
                 + "send them."
-        case .other: return "\(from): every report, with startup, sleep, and update history."
+        case .other: return "\(from): every report, with startup, sleep, and update history.\(history)"
         }
+    }
+
+    /// These histories are copied from start to end, unlike everything else, which is copied for the time given.
+    static func wholeHistory(_ p: Problem) -> String {
+        let kinds = [wantsStartups(p) ? "startup" : nil, wantsUpdates(p) ? "update" : nil].compactMap { $0 }
+        return kinds.isEmpty ? "" : " Copying the records includes the whole \(kinds.joined(separator: " and ")) history, not only that time."
     }
 
     static func clock(_ d: Date, _ calendar: Calendar) -> String {
