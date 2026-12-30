@@ -1,0 +1,1 @@
+- Settings has a Pro tab in the download from snowsquirrel.app: see what Pro adds, paste your license key to turn it on, and remove it again.
