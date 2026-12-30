@@ -9,7 +9,7 @@ These terms are between you and Philip Diamond, the maintainer of Snow Squirrel 
 Snow Squirrel is open core:
 
 - **The open core** is the code in this repository. It is licensed under the [GNU AGPL v3.0 only](LICENSE), or under a commercial license (see [COMMERCIAL.md](COMMERCIAL.md)). You can build it yourself, without the Pro parts.
-- **The Pro parts** are code that is not in this repository. The download from snowsquirrel.app or this repository's Releases page holds them, compiled, together with the open core, and they stay off unless you have a license key. The Pro parts are not open source, and the AGPL does not apply to them.
+- **The Pro parts** are code that is not in this repository. The download from snowsquirrel.app or this repository's Releases page holds them, compiled, together with the open core, and they stay off unless you have a license key or are in a trial. The Pro parts are not open source, and the AGPL does not apply to them.
 
 That download as a whole is provided by the Maintainer under these terms, not under the AGPL. The source of the open core in it is in this repository.
 
@@ -19,7 +19,7 @@ Nothing in these terms takes away a right the AGPL or a commercial license gives
 
 ## The Pro parts
 
-You may install and run the Pro parts, as part of the download, on computers you own or control. Pro features turn on only with a license key that the Maintainer has given you. A key given to you for testing is for you alone, works until the last day written in it, and may not work with later versions. You may not take the Pro parts out of the download, copy them apart from it, change them, reverse engineer them, sell or share them, turn them on without a key, or share your key, except where the law gives you that right despite these terms. Pass the download on to others only by pointing them to snowsquirrel.app or this repository's Releases page. Selling Snow Squirrel Pro will come with its own terms, shown before you pay anything.
+You may install and run the Pro parts, as part of the download, on computers you own or control. Pro features turn on only with a license key that the Maintainer has given you, or during the free 14-day trial that you start by pressing Start trial. Starting the trial accepts these terms for the Pro parts. Each computer gets one trial, unless a later major version offers another. When a trial ends, what you set up in Pro is kept but switched off, and works again with a license key. A key given to you for testing is for you alone, works until the last day written in it, and may not work with later versions. You may not take the Pro parts out of the download, copy them apart from it, change them, reverse engineer them, sell or share them, turn them on without a key or a trial, or get another trial by disguising your computer or changing the trial's record, or share your key, except where the law gives you that right despite these terms. Pass the download on to others only by pointing them to snowsquirrel.app or this repository's Releases page. Selling Snow Squirrel Pro will come with its own terms, shown before you pay anything.
 
 ## Provided as is
 

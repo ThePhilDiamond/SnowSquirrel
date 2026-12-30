@@ -2,7 +2,7 @@
 
 Please don't report security problems in a public issue. Use GitHub's private reporting instead: on this repository, open the **Security** tab and choose **Report a vulnerability**. You'll get a reply there. You can also write to [support@snowsquirrel.app](mailto:support@snowsquirrel.app), with "Security" in the subject.
 
-This file covers the open core, the code in this repository. The download also holds Snow Squirrel Pro's parts, which are not in this repository and stay off without a license key; what they read and keep is on the [privacy page](https://snowsquirrel.app/privacy/). Report a problem in them the same way.
+This file covers the open core, the code in this repository. The download also holds Snow Squirrel Pro's parts, which are not in this repository and stay off without a license key or a trial; what they read and keep is on the [privacy page](https://snowsquirrel.app/privacy/). Report a problem in them the same way.
 
 How Snow Squirrel works, so you can judge what is a problem:
 
