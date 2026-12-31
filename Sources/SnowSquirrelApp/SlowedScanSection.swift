@@ -44,7 +44,7 @@ struct SlowedScanSection: View {
                 Divider()
                 fold(SlowedScan.ownPagesLine(ownPages.count), what: "the apps' background pages", showing: $showingPages)
                 if showingPages {
-                    ForEach(SlowedScan.grouped(ownPages), id: \.name) { row("\($0.name) background pages", $0.members, title: "\($0.name): \(SlowedScan.pages($0.members.count))") }
+                    ForEach(SlowedScan.grouped(ownPages), id: \.name) { row($0.members.count == 1 ? "1 \($0.name) background page" : "\($0.name) background pages", $0.members, title: "\($0.name): \(SlowedScan.pages($0.members.count))") }
                 }
             }
             if !theirs.isEmpty {
