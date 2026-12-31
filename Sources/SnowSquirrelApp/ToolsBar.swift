@@ -25,7 +25,7 @@ struct ToolsBar: View {
                 closeAll()
                 tools.hardware = open
             }
-            ToolButton(symbol: "wind", name: "Programs", tip: Units.all.contains { $0 is any ProgramsUnit } ? "Check for programs running slowly or left behind" : "Check for programs running slowly", labels: labels, on: tools.programs) {
+            ToolButton(symbol: "wind", name: "Programs", tip: ProgramsSections.any ? "Check for programs running slowly or left behind" : "Check for programs running slowly", labels: labels, on: tools.programs) {
                 let open = !tools.programs
                 closeAll()
                 tools.programs = open

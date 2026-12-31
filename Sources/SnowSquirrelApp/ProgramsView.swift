@@ -37,6 +37,9 @@ struct ProgramsView: View {
 
 /// The units' sections on the Programs page, in the order the units started.
 @MainActor struct ProgramsSections: View {
+    /// Whether a unit adds a check here, so the tool's tip names only what the build has.
+    static var any: Bool { Units.all.contains { $0 is any ProgramsUnit } }
+
     var body: some View {
         ForEach(Units.all.compactMap { $0 as? any ProgramsUnit }, id: \.id) { unit in
             Divider()
