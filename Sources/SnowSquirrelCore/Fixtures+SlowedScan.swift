@@ -486,11 +486,17 @@ extension Fixture {
             let only = undoneOK && isFullSpeed(top) && isSlowed(s.child) && isSlowed(s.deep)
             var heldRefused = false
             if case .failed = w.undoSlowedBySomething(.init(pid: ph, start: startTime(held), name: "x")) { heldRefused = isSlowed(held) }
+            // a whole line at once: each process gets its own answer
+            var lineOK = false
+            if let f = found[s.child] {
+                let r = w.undoSlowedBySomething([f, .init(pid: ph, start: startTime(held), name: "x"), .init(pid: pp, start: startTime(plain) - 100, name: "x")])
+                if r.count == 3, case .done = r[0], case .failed = r[1], case .gone = r[2] { lineOK = isFullSpeed(s.child) && isSlowed(held) && isSlowed(plain) }
+            }
             var otherGone = false
             if case .gone = w.undoSlowedBySomething(.init(pid: pp, start: startTime(plain) - 100, name: "x")) { otherGone = isSlowed(plain) }
-            return (listed && changed && wording && only && heldRefused && otherGone,
+            return (listed && changed && wording && only && heldRefused && lineOK && otherGone,
                     "listed theirs, not Snow Squirrel's or the record's \(listed); reporting changed nothing \(changed); wording \(wording); Undo set back that program only \(only); "
-                    + "refused for Snow Squirrel's own \(heldRefused); a different program with that number left \(otherGone)")
+                    + "refused for Snow Squirrel's own \(heldRefused); a different program with that number left \(otherGone); a line's processes answered one by one \(lineOK)")
         }
 
         // the panel's words: every one says "by something", none names Snow Squirrel as the one that slowed it, and none has
@@ -547,6 +553,22 @@ extension Fixture {
                 && SlowedScan.undoFailed(1, of: 1, why: "no") == "That did not work: no."
                 && SlowedScan.undoFailed(2, of: 5, why: "no") == "2 of 5 did not go back to full speed: no."
             out.append(("slowed-scan-undo-words", undo, "one line, one result, counted \(undo)"))
+
+            let ended = SlowedScan.undoResult("Python", [.gone]) == "Python had already ended, so nothing changed."
+                && SlowedScan.undoResult("Python", [.gone, .gone]) == "Python: all 2 processes had already ended, so nothing changed."
+                && SlowedScan.undoResult("Python", [.done(""), .gone, .done("")]) == "Python: 2 processes are back to full speed."
+                && SlowedScan.undoResult("Python", [.done(""), .failed("no")]) == "1 of 2 did not go back to full speed: no."
+            out.append(("slowed-scan-undo-ended", ended, "one that had ended is never counted as set back \(ended)"))
+
+            let ext = SlowedScan.found(pid: 9, start: 0, name: "NewsTodayIntents", path: "/System/Applications/News.app/Contents/PlugIns/N.appex/Contents/MacOS/N")
+            let page = SlowedScan.found(pid: 8, start: 0, name: "Google Chrome Helper", path: chrome)
+            let named = ext.macOS && ext.app == nil && page.app == "Google Chrome" && page.ownPage && !page.macOS
+            out.append(("slowed-scan-found-names", named, "a part of macOS keeps its own name \(named)"))
+
+            let spoken = SlowedScan.spoken(all) == "Google Chrome: 2 processes are running slowed by something. Python is running slowed by something. "
+                    + SlowedScan.ownPagesLine(2) + ". " + SlowedScan.macOSLine(1)
+                && SlowedScan.spoken([]) == SlowedScan.none && SlowedScan.spoken(parts.macOS) == SlowedScan.onlyMacOS
+            out.append(("slowed-scan-spoken", spoken, "VoiceOver hears the lines on screen \(spoken)"))
         }
 
         // and the scan carries it with each program found

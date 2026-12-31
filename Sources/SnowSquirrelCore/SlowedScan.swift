@@ -29,6 +29,11 @@ public enum SlowedScan {
         }
     }
 
+    /// One program found at `path`. A part of macOS keeps its own name: it is not the app whose folder it sits in.
+    public static func found(pid: pid_t, start: Double, name: String, path: String) -> Found {
+        let macOS = isMacOSBackground(path)
+        return Found(pid: pid, start: start, name: name, macOS: macOS, app: macOS ? nil : appName(path), ownPage: !macOS && isOwnPage(path))
+    }
     public static func appName(_ path: String) -> String? {
         path.split(separator: "/").first { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }
     }
@@ -68,6 +73,32 @@ public enum SlowedScan {
     public static func undoFailed(_ failed: Int, of total: Int, why: String) -> String {
         total == 1 ? "That did not work: \(why)." : "\(failed) of \(total) did not go back to full speed: \(why)."
     }
+    /// The one result for a line, from what happened to each of its processes. One that had ended was not set back.
+    public static func undoResult(_ name: String, _ outcomes: [Watcher.Outcome]) -> String {
+        var done = 0
+        var whys: [String] = []
+        for o in outcomes {
+            switch o {
+            case .done: done += 1
+            case .failed(let why): whys.append(why)
+            case .gone: break
+            }
+        }
+        if let why = whys.first { return undoFailed(whys.count, of: outcomes.count, why: why) }
+        if done > 0 { return undone(name, done) }
+        return outcomes.count == 1 ? "\(name) had already ended, so nothing changed."
+                                   : "\(name): all \(outcomes.count) processes had already ended, so nothing changed."
+    }
+    /// What VoiceOver says when a check finishes: the headline and the lines as they are on screen.
+    public static func spoken(_ list: [Found]) -> String {
+        let p = parts(list)
+        var say = [list.isEmpty ? none : headline(list)]
+        if headline(list) == "Check for slowed programs" { say = [] }
+        say += grouped(p.yours).map { groupTitle($0.name, $0.members.count) }
+        if !p.pages.isEmpty { say.append(ownPagesLine(p.pages.count)) }
+        if !p.macOS.isEmpty && !(p.yours.isEmpty && p.pages.isEmpty) { say.append(macOSLine(p.macOS.count)) }
+        return say.joined(separator: ". ")
+    }
     public static func undone(_ name: String, _ total: Int) -> String {
         total == 1 ? "\(name) is back to full speed." : "\(name): \(total) processes are back to full speed."
     }
@@ -98,9 +129,7 @@ public enum SlowedScan {
             guard p != me, p > 1, let b = Proc.bsd(p), b.uid == uid, isSlow(p) else { return nil }
             let st = b.start.timeIntervalSince1970
             guard !known.contains(where: { $0.pid == p && abs($0.start - st) < 1 }) else { return nil }
-            let path = Proc.path(p) ?? ""
-            return Found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name, macOS: isMacOSBackground(path),
-                         app: appName(path), ownPage: isOwnPage(path))
+            return found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name, path: Proc.path(p) ?? "")
         }
     }
 

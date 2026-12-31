@@ -44,7 +44,7 @@ struct SlowedScanSection: View {
                 Divider()
                 fold(SlowedScan.ownPagesLine(ownPages.count), what: "the apps' background pages", showing: $showingPages)
                 if showingPages {
-                    ForEach(SlowedScan.grouped(ownPages), id: \.name) { row($0.name, $0.members, title: "\($0.name): \(SlowedScan.pages($0.members.count))") }
+                    ForEach(SlowedScan.grouped(ownPages), id: \.name) { row("\($0.name) background pages", $0.members, title: "\($0.name): \(SlowedScan.pages($0.members.count))") }
                 }
             }
             if !theirs.isEmpty {
@@ -109,23 +109,19 @@ struct SlowedScanSection: View {
         checkedAt = Date()
         showingMacOS = false
         showingPages = false
-        say(list.isEmpty ? SlowedScan.none : "\(list.count) \(list.count == 1 ? "program is" : "programs are") running slowed by something: " + list.map(\.name).joined(separator: ", "))
+        say(SlowedScan.spoken(list))
     }
 
     /// Every process on a line, one result said for the line.
     private func undo(_ name: String, _ members: [SlowedScan.Found]) {
-        var whys: [String] = []
-        for f in members {
-            failed[f.pid] = nil
-            switch watcher.undoSlowedBySomething(f) {
-            case .failed(let why): whys.append(why)
-                failed[f.pid] = why
-            case .gone, .done: found?.removeAll { $0.pid == f.pid }       // done, or it had ended
+        let outcomes = watcher.undoSlowedBySomething(members)
+        let words = SlowedScan.undoResult(name, outcomes)
+        for (f, outcome) in zip(members, outcomes) {
+            if case .failed = outcome { failed[f.pid] = words } else {
+                failed[f.pid] = nil
+                found?.removeAll { $0.pid == f.pid }       // set back, or it had ended
             }
         }
-        guard let why = whys.first else { return say(SlowedScan.undone(name, members.count)) }
-        let words = SlowedScan.undoFailed(whys.count, of: members.count, why: why)
-        for f in members where failed[f.pid] != nil { failed[f.pid] = words }
-        say("\(name): \(words)")
+        say(outcomes.contains { if case .failed = $0 { return true } else { return false } } ? "\(name): \(words)" : words)
     }
 }

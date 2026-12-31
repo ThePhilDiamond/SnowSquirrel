@@ -2103,17 +2103,26 @@ public final class Watcher {
 
     /// Undo for one found program: back to full speed, only if it is still the same program, and it alone, never what it
     /// started. Not one Snow Squirrel holds itself (its own line says how to set it back).
-    public func undoSlowedBySomething(_ f: SlowedScan.Found) -> Outcome {
-        guard ToolsCooler.same(f.pid, f.start) else { return .gone }
-        if knownSlowed().contains(where: { $0.pid == f.pid && abs($0.start - f.start) < 1 }) {
-            return .failed("Snow Squirrel holds that one itself; set it back from its line")
+    public func undoSlowedBySomething(_ f: SlowedScan.Found) -> Outcome { undoSlowedBySomething([f])[0] }
+
+    /// The same for every process on a line: what is held is read once, and they are waited for once, together.
+    public func undoSlowedBySomething(_ list: [SlowedScan.Found]) -> [Outcome] {
+        let known = knownSlowed()
+        let refused: [Outcome?] = list.map { f in
+            guard ToolsCooler.same(f.pid, f.start) else { return .gone }
+            if known.contains(where: { $0.pid == f.pid && abs($0.start - f.start) < 1 }) {
+                return .failed("Snow Squirrel holds that one itself; set it back from its line")
+            }
+            return setBackground(f.pid, false) ? nil : .failed(String(cString: strerror(errno)))
         }
-        guard setBackground(f.pid, false) else { return .failed(String(cString: strerror(errno))) }
-        var pri = Proc.schedulingPriority(f.pid)
-        if let p = pri, p <= 4 { usleep(300_000); pri = Proc.schedulingPriority(f.pid) }
-        guard (pri ?? 99) > 4 else { return .failed("macOS accepted it, but the program is still at background priority") }
-        log("Back to full speed for \(CaseReport.publicName(programPath(f.pid)) ?? "a program"): it was slowed by something Snow Squirrel had no record of")
-        return .done("\(f.name) is back to full speed.")
+        let slow = { (p: pid_t) in (Proc.schedulingPriority(p) ?? 99) <= 4 }
+        if zip(list, refused).contains(where: { $1 == nil && slow($0.pid) }) { usleep(300_000) }
+        return zip(list, refused).map { f, no in
+            if let no { return no }
+            guard !slow(f.pid) else { return .failed("macOS accepted it, but the program is still at background priority") }
+            log("Back to full speed for \(CaseReport.publicName(programPath(f.pid)) ?? "a program"): it was slowed by something Snow Squirrel had no record of")
+            return .done("\(f.name) is back to full speed.")
+        }
     }
 
     public var needsLook: Bool { level != .good }
