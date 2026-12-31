@@ -2,7 +2,7 @@
 
 <h1 align="center">Snow Squirrel</h1>
 
-<p align="center">Is your computer running hot or slow? Snow Squirrel says why in one sentence, with options to act in one click, plus tools to test your network and check your battery and hardware.<br>An open core menu bar app for macOS, free to download.</p>
+<p align="center">Is your computer running hot or slow? Snow Squirrel tells you why in plain words and offers one-click fixes, so you can act with confidence. It also has tools to test your network and check your battery and hardware.<br>An open core menu bar app for macOS, free to download.</p>
 
 <p align="center">
   <picture>

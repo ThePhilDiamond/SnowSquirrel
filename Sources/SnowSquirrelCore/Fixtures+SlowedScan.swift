@@ -486,11 +486,17 @@ extension Fixture {
             let only = undoneOK && isFullSpeed(top) && isSlowed(s.child) && isSlowed(s.deep)
             var heldRefused = false
             if case .failed = w.undoSlowedBySomething(.init(pid: ph, start: startTime(held), name: "x")) { heldRefused = isSlowed(held) }
+            // a whole line at once: each process gets its own answer
+            var lineOK = false
+            if let f = found[s.child] {
+                let r = w.undoSlowedBySomething([f, .init(pid: ph, start: startTime(held), name: "x"), .init(pid: pp, start: startTime(plain) - 100, name: "x")])
+                if r.count == 3, case .done = r[0], case .failed = r[1], case .gone = r[2] { lineOK = isFullSpeed(s.child) && isSlowed(held) && isSlowed(plain) }
+            }
             var otherGone = false
             if case .gone = w.undoSlowedBySomething(.init(pid: pp, start: startTime(plain) - 100, name: "x")) { otherGone = isSlowed(plain) }
-            return (listed && changed && wording && only && heldRefused && otherGone,
+            return (listed && changed && wording && only && heldRefused && lineOK && otherGone,
                     "listed theirs, not Snow Squirrel's or the record's \(listed); reporting changed nothing \(changed); wording \(wording); Undo set back that program only \(only); "
-                    + "refused for Snow Squirrel's own \(heldRefused); a different program with that number left \(otherGone)")
+                    + "refused for Snow Squirrel's own \(heldRefused); a different program with that number left \(otherGone); a line's processes answered one by one \(lineOK)")
         }
 
         // the panel's words: every one says "by something", none names Snow Squirrel as the one that slowed it, and none has
@@ -498,7 +504,9 @@ extension Fixture {
         do {
             let f = SlowedScan.Found(pid: 1, start: 0, name: "Dropbox")
             let all = [SlowedScan.title(f), SlowedScan.detail, SlowedScan.before, SlowedScan.none, SlowedScan.noneDetail,
-                       SlowedScan.onlyMacOS, SlowedScan.macOSLine(1), SlowedScan.macOSLine(3)]
+                       SlowedScan.onlyMacOS, SlowedScan.macOSLine(1), SlowedScan.macOSLine(3), SlowedScan.onlyPages, SlowedScan.onlyPagesAndMacOS,
+                       SlowedScan.ownPagesLine(1), SlowedScan.ownPagesLine(3), SlowedScan.groupTitle("Dropbox", 3), SlowedScan.pages(2),
+                       SlowedScan.undone("Dropbox", 3), SlowedScan.undoFailed(2, of: 3, why: "no")]
             let says = SlowedScan.title(f) == "Dropbox is running slowed by something" && SlowedScan.detail.contains("no record of slowing it")
             let never = !all.contains { $0.lowercased().contains("slowed by snow squirrel") || $0.contains("\u{2014}") || $0.contains("!") }
             out.append(("slowed-scan-panel-words", says && never, "says by something \(says); never by Snow Squirrel, no em-dash or exclamation mark \(never)"))
@@ -508,12 +516,61 @@ extension Fixture {
         do {
             let theirs = ["/System/Library/PrivateFrameworks/x.framework/duetexpertd", "/usr/libexec/diagnostics_agent",
                           "/usr/sbin/filecoordinationd", "/sbin/launchd", "/Library/Apple/System/Library/x"]
+            let extensions = ["/System/Applications/News.app/Contents/PlugIns/NewsTodayIntents.appex/Contents/MacOS/NewsTodayIntents",
+                              "/System/Applications/Weather.app/Contents/XPCServices/W.xpc/Contents/MacOS/W"]
             let yours = ["/Applications/Dropbox.app/Contents/MacOS/Dropbox", "/System/Applications/Mail.app/Contents/MacOS/Mail", "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
                          "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
                          "/usr/bin/python3", "/bin/sleep", "/opt/homebrew/bin/node", "/usr/local/bin/x", "/Users/x/System/tool", ""]
-            let right = theirs.allSatisfy(SlowedScan.isMacOSBackground) && !yours.contains(where: SlowedScan.isMacOSBackground)
+            let right = (theirs + extensions).allSatisfy(SlowedScan.isMacOSBackground) && !yours.contains(where: SlowedScan.isMacOSBackground)
             out.append(("slowed-scan-macos-own", right, "macOS's background parts told from the apps and tools a person runs \(right)"))
         }
+        // one line for each app, biggest first; its own slowed pages and macOS's parts set apart from your programs
+        do {
+            func f(_ p: pid_t, _ name: String, app: String? = nil, page: Bool = false, macOS: Bool = false) -> SlowedScan.Found {
+                .init(pid: p, start: 0, name: name, macOS: macOS, app: app, ownPage: page)
+            }
+            let chrome = "/Applications/Google Chrome.app/Contents/Frameworks/x/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)"
+            let gpu = "/Applications/Google Chrome.app/Contents/Frameworks/x/Helpers/Google Chrome Helper (GPU).app/Contents/MacOS/Google Chrome Helper (GPU)"
+            let paths = SlowedScan.appName(chrome) == "Google Chrome" && SlowedScan.appName("/usr/bin/python3") == nil
+                && SlowedScan.appName("/x/a.appex/y") == nil && SlowedScan.isOwnPage(chrome) && !SlowedScan.isOwnPage(gpu)
+            let all = [f(1, "Python"), f(2, "Google Chrome Helper", app: "Google Chrome", page: true),
+                       f(3, "Google Chrome Helper", app: "Google Chrome", page: true), f(4, "Google Chrome Helper", app: "Google Chrome"),
+                       f(5, "NewsTodayIntents", app: "News", macOS: true), f(6, "Other", app: "Google Chrome")]
+            let parts = SlowedScan.parts(all)
+            let split = parts.yours.map(\.pid) == [1, 4, 6] && parts.pages.map(\.pid) == [2, 3] && parts.macOS.map(\.pid) == [5]
+            let g = SlowedScan.grouped(parts.yours)
+            let lines = g.map(\.name) == ["Google Chrome", "Python"] && g.map { $0.members.map(\.pid) } == [[4, 6], [1]]
+            out.append(("slowed-scan-grouped", paths && split && lines, "app and page told from the path \(paths); three parts \(split); one line an app, biggest first \(lines)"))
+
+            let heads = SlowedScan.headline(nil) == "Check for slowed programs" && SlowedScan.headline([]) == SlowedScan.none
+                && SlowedScan.headline(all) == "Check for slowed programs" && SlowedScan.headline(parts.macOS) == SlowedScan.onlyMacOS
+                && SlowedScan.headline(parts.pages) == SlowedScan.onlyPages
+                && SlowedScan.headline(parts.pages + parts.macOS) == SlowedScan.onlyPagesAndMacOS
+            out.append(("slowed-scan-headline", heads, "the headline says only what was found \(heads)"))
+
+            let undo = SlowedScan.undone("Python", 1) == "Python is back to full speed."
+                && SlowedScan.undone("Python", 2) == "Python: 2 processes are back to full speed."
+                && SlowedScan.undoFailed(1, of: 1, why: "no") == "That did not work: no."
+                && SlowedScan.undoFailed(2, of: 5, why: "no") == "2 of 5 did not go back to full speed: no."
+            out.append(("slowed-scan-undo-words", undo, "one line, one result, counted \(undo)"))
+
+            let ended = SlowedScan.undoResult("Python", [.gone]) == "Python had already ended, so nothing changed."
+                && SlowedScan.undoResult("Python", [.gone, .gone]) == "Python: all 2 processes had already ended, so nothing changed."
+                && SlowedScan.undoResult("Python", [.done(""), .gone, .done("")]) == "Python: 2 processes are back to full speed."
+                && SlowedScan.undoResult("Python", [.done(""), .failed("no")]) == "1 of 2 did not go back to full speed: no."
+            out.append(("slowed-scan-undo-ended", ended, "one that had ended is never counted as set back \(ended)"))
+
+            let ext = SlowedScan.found(pid: 9, start: 0, name: "NewsTodayIntents", path: "/System/Applications/News.app/Contents/PlugIns/N.appex/Contents/MacOS/N")
+            let page = SlowedScan.found(pid: 8, start: 0, name: "Google Chrome Helper", path: chrome)
+            let named = ext.macOS && ext.app == nil && page.app == "Google Chrome" && page.ownPage && !page.macOS
+            out.append(("slowed-scan-found-names", named, "a part of macOS keeps its own name \(named)"))
+
+            let spoken = SlowedScan.spoken(all) == "Google Chrome: 2 processes are running slowed by something. Python is running slowed by something. "
+                    + SlowedScan.ownPagesLine(2) + ". " + SlowedScan.macOSLine(1)
+                && SlowedScan.spoken([]) == SlowedScan.none && SlowedScan.spoken(parts.macOS) == SlowedScan.onlyMacOS
+            out.append(("slowed-scan-spoken", spoken, "VoiceOver hears the lines on screen \(spoken)"))
+        }
+
         // and the scan carries it with each program found
         do {
             if let s = sleeper() {
