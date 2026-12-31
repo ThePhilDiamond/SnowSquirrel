@@ -112,6 +112,8 @@ struct PanelView: View {
                         TrustedView(watcher: watcher)
                     } else if tools.hardware {
                         ThisMacPage(close: { tools.hardware = false })
+                    } else if tools.programs {
+                        ProgramsView(close: { tools.programs = false })
                     } else if tools.cleaner {
                         // the page a unit gives (see CleanerUnit); in the free build, what the Cleaner is
                         if let unit = CleanerPage.unit { unit.cleanerPage(close: { tools.cleaner = false }) } else { CleanerProNote(close: { tools.cleaner = false }) }
@@ -250,7 +252,7 @@ struct PanelView: View {
     }
 
     var toolOpen: Bool {
-        network.shown || tools.settings || tools.trusted || tools.hardware || tools.cleaner
+        network.shown || tools.settings || tools.trusted || tools.hardware || tools.programs || tools.cleaner
             || watcher.showReport
     }
 

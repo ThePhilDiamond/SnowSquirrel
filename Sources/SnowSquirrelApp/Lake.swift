@@ -36,7 +36,7 @@ enum Lake {
     /// One throw, and its ripples settling, in seconds (LakeRule.period).
     static let period = LakeRule.period
     /// The moment shown with Reduce motion on: the stone between its first and second touches, ripples behind it.
-    static let still = 0.95
+    static let still = 1.5
     /// For screenshots: one moment of the throw (COOLHEAD_SNAPSHOT_LAKE_T), so a render shows the stone where it is wanted.
     static let snapshotT = SceneTime.moment("COOLHEAD_SNAPSHOT_LAKE_T", upTo: period)
     /// No hard edges: the scene fades in over this much of its height at the top, and of its width at each side.
@@ -70,11 +70,11 @@ enum Lake {
 
     struct Hop { let from: Double, to: Double, height: Double, seconds: Double, half: Bool }
     /// Each hop, along the throw (0 at the bank, 1 far out): the first starts at the top of its arc, as if thrown.
-    static let hops = [Hop(from: 0.00, to: 0.30, height: 18, seconds: 0.55, half: true),
-                       Hop(from: 0.30, to: 0.56, height: 12, seconds: 0.5, half: false),
-                       Hop(from: 0.56, to: 0.76, height: 7, seconds: 0.4, half: false),
-                       Hop(from: 0.76, to: 0.90, height: 4, seconds: 0.32, half: false),
-                       Hop(from: 0.90, to: 0.98, height: 2, seconds: 0.25, half: false)]
+    static let hops = [Hop(from: 0.00, to: 0.30, height: 18, seconds: 0.88, half: true),
+                       Hop(from: 0.30, to: 0.56, height: 12, seconds: 0.8, half: false),
+                       Hop(from: 0.56, to: 0.76, height: 7, seconds: 0.64, half: false),
+                       Hop(from: 0.76, to: 0.90, height: 4, seconds: 0.52, half: false),
+                       Hop(from: 0.90, to: 0.98, height: 2, seconds: 0.4, half: false)]
     static let touches: [(at: Double, p: Double)] = { var t = 0.0; return hops.map { t += $0.seconds; return (t, $0.to) } }()
 
     /// The whole lake still at `t` seconds into the throw, with its soft edges (Reduce motion and screenshots; LakeLayers

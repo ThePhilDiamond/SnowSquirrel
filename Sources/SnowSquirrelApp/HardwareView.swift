@@ -87,22 +87,8 @@ struct HardwareView: View {
                 }
                 .font(.caption)
             }
-            if let r = report {
-                let v = HardwarePage.verdict(r)
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: ["checkmark.circle.fill", "minus.circle.fill", "exclamationmark.triangle.fill"][min(v.level, 2)])
-                        .font(.title3).levelInk(v.level, filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(v.title).font(.callout.weight(.semibold))
-                        Text(v.meaning).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } else {
-                Text("Checking the hardware…").foregroundStyle(Ink.muted)
-            }
+            if report == nil { Text("Checking the hardware…").foregroundStyle(Ink.muted) }
             dashboard
-            Divider()
-            SlowedScanSection(watcher: Watcher.shared)
             Divider()
             WentWrongRow()
             // what a unit adds to this page (see ThisMacUnit); nothing in the free build
@@ -128,7 +114,23 @@ struct HardwareView: View {
                                       battery: battery, energy: energy, lastCheck: lastCheck)
         let groups = ThisMacDash.split(tiles, kept: stoodOpen)
         let look = Set(groups.look.map(\.id))
+        let verdict = report.map { HardwarePage.verdict($0) }
+        // nothing wrong: the good news and the parts it is about stand together; otherwise the verdict leads, the
+        // parts to look at follow, and the healthy ones are named at the end
+        let together = verdict?.level == 0 && !groups.fine.isEmpty
         VStack(alignment: .leading, spacing: 8) {
+            if let v = verdict {
+                if together {
+                    VStack(alignment: .leading, spacing: 8) {
+                        notice(v.level, v.title, v.meaning)
+                        fineRow(groups.fine, parts: parts, week: week)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 10)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                } else {
+                    notice(v.level, v.title, v.meaning)
+                }
+            }
             ForEach(groups.look, id: \.id) { t in
                 VStack(alignment: .leading, spacing: 8) {
                     heading(t)
@@ -141,29 +143,47 @@ struct HardwareView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(t.name) details")
             }
-            if !groups.fine.isEmpty {
+            if !together, !groups.fine.isEmpty {
                 Text("Healthy").font(.caption.weight(.semibold)).foregroundStyle(Ink.muted)
                     .padding(.top, groups.look.isEmpty ? 0 : 4).accessibilityAddTraits(.isHeader)
-                HStack(alignment: .top, spacing: 2) {
-                    ForEach(groups.fine, id: \.id) { t in
-                        FinePart(t: t, open: openFine == t.id) { openFine = openFine == t.id ? nil : t.id }
-                    }
-                }
-                if let t = groups.fine.first(where: { $0.id == openFine }) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        heading(t)
-                        details(t.id, parts: parts, week: week)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("\(t.name) details")
-                }
+                fineRow(groups.fine, parts: parts, week: week)
             }
         }
         .onAppear { stoodOpen.formUnion(look) }
         .onChange(of: look) { stoodOpen.formUnion($0) }
+    }
+
+    /// The verdict: its mark, what it says, and what that means.
+    func notice(_ level: Int, _ title: String, _ meaning: String) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: ["checkmark.circle.fill", "minus.circle.fill", "exclamationmark.triangle.fill"][min(level, 2)])
+                .font(.title3).levelInk(level, filled: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(meaning).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The healthy parts in one row, and what is behind the one pressed open.
+    @ViewBuilder func fineRow(_ fine: [ThisMacDash.Tile], parts: [HardwarePage.Part], week: PressureHistory.Week) -> some View {
+        HStack(alignment: .top, spacing: 2) {
+            ForEach(fine, id: \.id) { t in
+                FinePart(t: t, open: openFine == t.id) { openFine = openFine == t.id ? nil : t.id }
+            }
+        }
+        if let t = fine.first(where: { $0.id == openFine }) {
+            VStack(alignment: .leading, spacing: 8) {
+                heading(t)
+                details(t.id, parts: parts, week: week)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(t.name) details")
+        }
     }
 
     /// A part's name and what it reads, over its details.

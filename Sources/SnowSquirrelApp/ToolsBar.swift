@@ -25,6 +25,11 @@ struct ToolsBar: View {
                 closeAll()
                 tools.hardware = open
             }
+            ToolButton(symbol: "wind", name: "Programs", tip: "Check for programs running slowly or left behind", labels: labels, on: tools.programs) {
+                let open = !tools.programs
+                closeAll()
+                tools.programs = open
+            }
             // a test carries on out of sight: while it runs, dashes fly around the globe's equator in a single ring,
             // like data packets going around the world; when it has finished unseen, the result's own mark from the
             // view's top line (a green check when it's good) sits on the globe until it's opened
@@ -97,6 +102,7 @@ final class Tools: ObservableObject {
         get { settingsPage.isOpen }
         set { settingsPage.isOpen = newValue }
     }
+    @Published var programs = false
     @Published var cleaner = false
     /// Report a problem is open in the Managed by Snow Squirrel section, under what Snow Squirrel is holding back.
     @Published var reportAboutHeld = false
@@ -115,6 +121,7 @@ final class Tools: ObservableObject {
         shared.hardware = false
         shared.settings = false
         shared.cleaner = false
+        shared.programs = false
         shared.reportAboutHeld = false
         watcher.showReport = false
     }

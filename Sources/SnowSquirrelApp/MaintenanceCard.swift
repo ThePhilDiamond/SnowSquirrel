@@ -39,7 +39,7 @@ struct MaintenanceCard: View {
                     AccessibilityNotification.Announcement(copied ? "Copied" : MaintenanceOffer.failed).post()
                 }
                 .panelButton(prominent: true).controlSize(.small)
-                Button(copied ? "Done" : "Not now", action: done).panelButton(prominent: false).controlSize(.small)
+                Button("Hide card", action: done).panelButton(prominent: false).controlSize(.small)
                 Button(reading ? "Hide the prompt" : "Read the prompt") { reading.toggle() }
                     .buttonStyle(.link).font(.callout)
             }
@@ -57,5 +57,28 @@ extension MaintenanceOffer {
     static var offered: Bool {
         if Snapshot.env["COOLHEAD_SNAPSHOT"] != nil { return Snapshot.env["COOLHEAD_SNAPSHOT_MAINTENANCE"] != nil }
         return finds()
+    }
+}
+
+/// The checkup in Settings: when Claude last checked, and the prompt to copy. Nothing to switch on or off.
+struct CheckupRow: View {
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MaintenanceOffer.settingTitle)
+                Text(MaintenanceOffer.settingDetail(PanelView.sampleSnapshot ? nil : MaintenanceOffer.lastCheck(), now: Date()))
+                    .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(copied ? "Copied" : "Copy prompt") {
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(MaintenanceOffer.prompt, forType: .string)
+                AccessibilityNotification.Announcement(copied ? "Copied" : MaintenanceOffer.failed).post()
+            }
+            .panelButton().controlSize(.small).fixedSize()
+        }
+        .padding(.vertical, 2)
     }
 }
