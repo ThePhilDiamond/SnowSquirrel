@@ -19,12 +19,48 @@ public enum SlowedScan {
         public let name: String
         /// Part of macOS running in the background, which macOS slows on purpose (see `isMacOSBackground`).
         public var macOS = false
+        /// The app it belongs to (the outermost .app in its path), or nil for a program that is in none.
+        public var app: String? = nil
+        /// A page renderer of an app built on a browser, which that app slows itself while the page is out of sight.
+        public var ownPage = false
+
+        public init(pid: pid_t, start: Double, name: String, macOS: Bool = false, app: String? = nil, ownPage: Bool = false) {
+            self.pid = pid; self.start = start; self.name = name; self.macOS = macOS; self.app = app; self.ownPage = ownPage
+        }
     }
+
+    public static func appName(_ path: String) -> String? {
+        path.split(separator: "/").first { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }
+    }
+    public static func isOwnPage(_ path: String) -> Bool { path.contains("Helper (Renderer).app/") }
+
+    /// Rows that share a name are one line: by the app they belong to, or their own name.
+    public static func grouped(_ found: [Found]) -> [(name: String, members: [Found])] {
+        var order: [String] = []
+        var by: [String: [Found]] = [:]
+        for f in found {
+            let name = f.app ?? f.name
+            if by[name] == nil { order.append(name) }
+            by[name, default: []].append(f)
+        }
+        return order.map { ($0, by[$0] ?? []) }.sorted { $0.members.count > $1.members.count }
+    }
+
+    public static func groupTitle(_ name: String, _ n: Int) -> String {
+        n == 1 ? "\(name) is running slowed by something" : "\(name): \(n) processes are running slowed by something"
+    }
+    public static func ownPagesLine(_ n: Int) -> String {
+        n == 1 ? "1 background page is slowed, which its app does itself while it is out of sight"
+               : "\(n) background pages are slowed, which their apps do themselves while they are out of sight"
+    }
+    public static func pages(_ n: Int) -> String { n == 1 ? "1 page" : "\(n) pages" }
 
     /// Whether the program at `path` is one of macOS's own background programs. The apps that come with macOS
     /// (Mail, Music, Safari) are not: a person knows them by name. Nor are the command-line tools in /bin and /usr/bin, which a person runs.
     public static func isMacOSBackground(_ path: String) -> Bool {
-        if path.contains("/System/Applications/") || path.contains("/CoreServices/Finder.app/") { return false }
+        // the background extensions inside macOS's own apps (News's and Weather's) are macOS's, not the app you know
+        let extensionOfAnApp = path.contains(".appex/") || path.contains(".xpc/")
+        if (path.contains("/System/Applications/") && !extensionOfAnApp) || path.contains("/CoreServices/Finder.app/") { return false }
         return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"].contains { path.hasPrefix($0) }
     }
 
@@ -36,7 +72,9 @@ public enum SlowedScan {
             guard p != me, p > 1, let b = Proc.bsd(p), b.uid == uid, isSlow(p) else { return nil }
             let st = b.start.timeIntervalSince1970
             guard !known.contains(where: { $0.pid == p && abs($0.start - st) < 1 }) else { return nil }
-            return Found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name, macOS: isMacOSBackground(Proc.path(p) ?? ""))
+            let path = Proc.path(p) ?? ""
+            return Found(pid: p, start: st, name: b.name.isEmpty ? "A program" : b.name, macOS: isMacOSBackground(path),
+                         app: appName(path), ownPage: isOwnPage(path))
         }
     }
 

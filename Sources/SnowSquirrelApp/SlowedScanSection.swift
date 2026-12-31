@@ -6,10 +6,21 @@ import SwiftUI
 /// are SlowedScan's). Nothing is kept: the list is the last check's, and is dropped when the page closes.
 struct SlowedScanSection: View {
     let watcher: Watcher
-    @State private var found: [SlowedScan.Found]?
-    @State private var checkedAt: Date?
+    @State private var found: [SlowedScan.Found]? = SlowedScanSection.sample
+    @State private var checkedAt: Date? = SlowedScanSection.sample == nil ? nil : Date()
     @State private var failed: [pid_t: String] = [:]
     @State private var showingMacOS = false
+    @State private var showingPages = false
+
+    /// Made-up programs for a screenshot that asks for them (COOLHEAD_SNAPSHOT_SLOWED).
+    static var sample: [SlowedScan.Found]? {
+        guard Snapshot.env["COOLHEAD_SNAPSHOT"] != nil, Snapshot.env["COOLHEAD_SNAPSHOT_SLOWED"] != nil else { return nil }
+        func made(_ n: Int, _ name: String, app: String? = nil, page: Bool = false, macOS: Bool = false) -> [SlowedScan.Found] {
+            (0..<n).map { SlowedScan.Found(pid: pid_t(90000 + name.count * 100 + $0), start: 0, name: name, macOS: macOS, app: app, ownPage: page) }
+        }
+        return made(11, "Google Chrome Helper", app: "Google Chrome", page: true) + made(1, "Claude Helper", app: "Claude", page: true)
+            + made(2, "Python") + made(4, "NewsTodayIntents", macOS: true)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -28,23 +39,27 @@ struct SlowedScanSection: View {
             if !(found ?? []).isEmpty {
                 Text(SlowedScan.detail).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(yours, id: \.pid) { row($0) }
+            ForEach(SlowedScan.grouped(yours), id: \.name) { row($0.name, $0.members, title: SlowedScan.groupTitle($0.name, $0.members.count)) }
+            if !ownPages.isEmpty {
+                Divider()
+                fold(SlowedScan.ownPagesLine(ownPages.count), what: "the apps' background pages", showing: $showingPages)
+                if showingPages {
+                    ForEach(SlowedScan.grouped(ownPages), id: \.name) { row($0.name, $0.members, title: "\($0.name): \(SlowedScan.pages($0.members.count))") }
+                }
+            }
             if !theirs.isEmpty {
                 Divider()
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(SlowedScan.macOSLine(theirs.count)).font(.caption).foregroundStyle(Ink.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button(showingMacOS ? "Hide" : "Show") { showingMacOS.toggle() }.controlSize(.small).panelButton().fixedSize()
-                        .accessibilityLabel(showingMacOS ? "Hide the parts of macOS" : "Show the parts of macOS")
+                fold(SlowedScan.macOSLine(theirs.count), what: "the parts of macOS", showing: $showingMacOS)
+                if showingMacOS {
+                    ForEach(SlowedScan.grouped(theirs), id: \.name) { row($0.name, $0.members, title: SlowedScan.groupTitle($0.name, $0.members.count)) }
                 }
-                if showingMacOS { ForEach(theirs, id: \.pid) { row($0) } }
             }
         }
         .padding(.vertical, 2)
     }
 
-    private var yours: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS } }
+    private var yours: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS && !$0.ownPage } }
+    private var ownPages: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS && $0.ownPage } }
     private var theirs: [SlowedScan.Found] { (found ?? []).filter { $0.macOS } }
 
     private var headline: String {
@@ -53,17 +68,27 @@ struct SlowedScanSection: View {
         return yours.isEmpty ? SlowedScan.onlyMacOS : "Check for slowed programs"
     }
 
-    @ViewBuilder private func row(_ f: SlowedScan.Found) -> some View {
+    private func fold(_ words: String, what: String, showing: Binding<Bool>) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(words).font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(showing.wrappedValue ? "Hide" : "Show") { showing.wrappedValue.toggle() }.controlSize(.small).panelButton().fixedSize()
+                .accessibilityLabel(showing.wrappedValue ? "Hide \(what)" : "Show \(what)")
+        }
+    }
+
+    /// One line for a name, however many processes it has; its Undo sets all of them back.
+    @ViewBuilder private func row(_ name: String, _ members: [SlowedScan.Found], title: String) -> some View {
         Divider()
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "gauge.with.dots.needle.33percent").frame(width: 18).accessibilityHidden(true)
-                Text(SlowedScan.title(f)).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button("Undo") { undo(f) }.controlSize(.small).panelButton().fixedSize()
-                    .accessibilityLabel("Undo, \(f.name)")
+                Button(members.count == 1 ? "Undo" : "Undo all") { members.forEach(undo) }.controlSize(.small).panelButton().fixedSize()
+                    .accessibilityLabel("Undo, \(name)")
             }
-            if let why = failed[f.pid] {
+            if let why = members.compactMap({ failed[$0.pid] }).first {
                 Text(why).font(.caption).foregroundStyle(Ink.warnText).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
             }
         }
@@ -89,6 +114,7 @@ struct SlowedScanSection: View {
         found = list
         checkedAt = Date()
         showingMacOS = false
+        showingPages = false
         say(list.isEmpty ? SlowedScan.none : "\(list.count) \(list.count == 1 ? "program is" : "programs are") running slowed by something: " + list.map(\.name).joined(separator: ", "))
     }
 
