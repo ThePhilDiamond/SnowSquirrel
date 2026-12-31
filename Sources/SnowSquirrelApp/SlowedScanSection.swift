@@ -1,7 +1,7 @@
 import SnowSquirrelCore
 import SwiftUI
 
-/// Diagnostics: a check, on request, for programs running slowed that Snow Squirrel has no record of slowing. It
+/// Programs: a check, on request, for programs running slowed that Snow Squirrel has no record of slowing. It
 /// changes nothing until Undo is pressed on one, and says "slowed by something", never "slowed by Snow Squirrel" (the words
 /// are SlowedScan's). Nothing is kept: the list is the last check's, and is dropped when the page closes.
 struct SlowedScanSection: View {

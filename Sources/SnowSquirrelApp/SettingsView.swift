@@ -8,7 +8,6 @@ import SwiftUI
 /// right-click menu is only a shortcut. One page grew taller than the panel on a laptop's screen, so it scrolled.
 struct SettingsView: View {
     @ObservedObject var tools = Tools.shared
-    @AppStorage(MaintenanceOffer.dismissedKey) private var maintenanceDismissed = false
     @AppStorage("notifications") private var notifications = true
     /// Battery cards were off when Settings opened: only then is there a switch, to turn them back on. It stays until
     /// Settings closes, so a press never takes it away from under the pointer.
@@ -80,13 +79,10 @@ struct SettingsView: View {
                                 .controlSize(.small).panelButton()
                             }
                             .padding(.vertical, 2)
-                            // the way back to the card after Not now; only where Claude Code is used
+                            // the prompt is always here, so hiding the card loses nothing; only where Claude Code is used
                             if MaintenanceOffer.offered {
                                 Divider()
-                                SettingSwitch(title: MaintenanceOffer.settingTitle, detail: MaintenanceOffer.settingDetail,
-                                              on: Binding(get: { !maintenanceDismissed },
-                                                            // their choice stands: a first check seen later does not undo it
-                                                            set: { maintenanceDismissed = !$0; UserDefaults.standard.set(true, forKey: MaintenanceOffer.seenKey) }))
+                                CheckupRow()
                             }
                         }
                         if let rows = ChromeRows.view(welcome: false) {

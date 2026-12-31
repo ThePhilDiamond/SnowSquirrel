@@ -639,6 +639,8 @@ enum Snapshot {
             }
             // the Hardware tool's page, with made-up hardware (COOLHEAD_SNAPSHOT_HARDWARE=healthy or issue)
             if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_HARDWARE"] != nil { Tools.shared.hardware = true }
+            // the Programs tool's page
+            if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_PROGRAMS"] != nil { Tools.shared.programs = true }
             // the Cleaner tool's page, with made-up finds
             if ProcessInfo.processInfo.environment["COOLHEAD_SNAPSHOT_CLEANER"] != nil { Tools.shared.cleaner = true }
             // the Settings page

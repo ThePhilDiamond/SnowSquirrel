@@ -39,7 +39,7 @@ extension Fixture {
         let missing = rules.filter { !M.prompt.contains($0) }
         review.append(("maintenance-prompt-asks-first", missing.isEmpty, missing.isEmpty ? "\(rules.count) rules" : "missing: \(missing.joined(separator: "; "))"))
 
-        let words = [M.title, M.body, M.note, M.settingTitle, M.settingDetail, M.failed, M.prompt]
+        let words = [M.title, M.body, M.note, M.settingTitle, M.notSetUp, M.failed, M.prompt]
         let bad = words.filter { $0.contains("!") || $0.range(of: "n['’]t\\b", options: .regularExpression) != nil }
         review.append(("maintenance-wording", bad.isEmpty, bad.isEmpty ? "plain" : "\(bad.count) with an exclamation mark or a negative contraction"))
         // when Claude last checked: read from the file's date alone, nil before the first, stale after three days
@@ -57,6 +57,8 @@ extension Fixture {
             let words = value(0) == "Checked today" && value(1) == "Checked yesterday" && value(2) == "Checked 2 days ago" && value(4) == "Last check 4 days ago"
             let old = !MaintenanceOffer.stale(now.addingTimeInterval(-2.9 * 86400), now: now) && MaintenanceOffer.stale(now.addingTimeInterval(-3.1 * 86400), now: now)
             let look = !MaintenanceOffer.worthALook(now.addingTimeInterval(-86400), now: now) && MaintenanceOffer.worthALook(now.addingTimeInterval(-5 * 86400), now: now) && !MaintenanceOffer.worthALook(now.addingTimeInterval(-15 * 86400), now: now)
+            let said = MaintenanceOffer.settingDetail(nil, now: now) == MaintenanceOffer.notSetUp && MaintenanceOffer.settingDetail(now, now: now) == "Checked today."
+            review.append(("maintenance-setting-words", said, "Settings says whether Claude has checked, and when \(said)"))
             review.append(("maintenance-last-check", none && read && words && old && look, "nil before the first \(none); read \(read); words \(words); stale after three days \(old)"))
         }
         return review

@@ -3,18 +3,23 @@ import Foundation
 /// The offer of a setup prompt to someone who uses Claude Code: Claude then checks this Mac for stuck work and full
 /// storage. Everything the panel says about it is here, so that recommending something else changes this one place.
 public enum MaintenanceOffer {
-    /// Set by Not now or Done on the card, and by turning its switch off in Settings.
+    /// Set by Hide card on the card.
     public static let dismissedKey = "maintenanceCardDismissed"
 
-    /// Set when a first check has been seen, which puts the card away that once; its switch in Settings brings it back.
+    /// Set when a first check has been seen, which puts the card away that once.
     public static let seenKey = "maintenanceChecksSeen"
 
     public static let title = "Let Claude watch for stuck work"
     public static let body = "Paste this prompt into a new Claude thread. Claude then checks for stuck work, runaway programs, and full storage."
     public static let note = "The prompt tells Claude to ask before it changes anything. Checks use some of your AI allowance."
     public static let failed = "The copy did not work. Press Read the prompt, then select the text."
-    public static let settingTitle = "Claude checkup card"
-    public static let settingDetail = "Offers a prompt that watches for stuck work."
+    public static let settingTitle = "Claude checkup"
+    public static let notSetUp = "Not set up. Paste the prompt into a new Claude thread, and Claude watches for stuck work."
+
+    /// What Settings says under the checkup: whether Claude has checked, and when.
+    public static func settingDetail(_ at: Date?, now: Date) -> String {
+        at.map { checkedValue($0, now: now) + "." } ?? notSetUp
+    }
 
     /// Whether Claude Code has been used here: it keeps a folder named .claude in the home folder. Only that the folder
     /// exists is looked at, never what is in it.
