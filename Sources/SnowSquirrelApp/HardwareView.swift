@@ -117,7 +117,7 @@ struct HardwareView: View {
         let verdict = report.map { HardwarePage.verdict($0) }
         // nothing wrong: the good news and the parts it is about stand together; otherwise the verdict leads, the
         // parts to look at follow, and the healthy ones are named at the end
-        let together = verdict?.level == 0 && !groups.fine.isEmpty
+        let together = verdict?.level == 0 && groups.look.isEmpty && !groups.fine.isEmpty
         VStack(alignment: .leading, spacing: 8) {
             if let v = verdict {
                 if together {

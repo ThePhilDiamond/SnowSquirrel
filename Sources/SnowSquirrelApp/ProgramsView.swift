@@ -2,10 +2,11 @@
 import SwiftUI
 
 /// The Programs tool's page: checks of the programs themselves, for ones running slowly or left behind. They are not
-/// about this Mac's hardware, so they have their own page rather than a place on Diagnostics. The wind farm stands at
-/// the top (WindScene).
+/// about this Mac's hardware, so they have their own page rather than a place on Diagnostics. With Whimsy on, the wind farm
+/// stands at the top (WindScene).
 struct ProgramsView: View {
     let close: () -> Void
+    @AppStorage(Whimsy.key) private var whimsy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -15,7 +16,7 @@ struct ProgramsView: View {
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(.plain).foregroundStyle(Ink.muted).accessibilityLabel("Close")
             }
-            WindScene().frame(maxWidth: .infinity).frame(height: 120).clipShape(RoundedRectangle(cornerRadius: 8))
+            if whimsy { WindScene().frame(maxWidth: .infinity).frame(height: 120).clipShape(RoundedRectangle(cornerRadius: 8)) }
             SlowedScanSection(watcher: Watcher.shared)
             // what a unit adds to this page (see ProgramsUnit); nothing in the free build
             ProgramsSections()

@@ -63,6 +63,7 @@ extension MaintenanceOffer {
 /// The checkup in Settings: when Claude last checked, and the prompt to copy. Nothing to switch on or off.
 struct CheckupRow: View {
     @State private var copied = false
+    @State private var failed = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -72,12 +73,14 @@ struct CheckupRow: View {
                     .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Button(copied ? "Copied" : "Copy prompt") {
+            Button(failed ? "Try again" : copied ? "Copied" : "Copy prompt") {
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(MaintenanceOffer.prompt, forType: .string)
-                AccessibilityNotification.Announcement(copied ? "Copied" : MaintenanceOffer.failed).post()
+                failed = !copied
+                AccessibilityNotification.Announcement(copied ? "Copied" : "The copy did not work.").post()
             }
             .panelButton().controlSize(.small).fixedSize()
+            .accessibilityLabel(failed ? "Try copying the Claude checkup prompt again" : copied ? "Copied" : "Copy the Claude checkup prompt")
         }
         .padding(.vertical, 2)
     }

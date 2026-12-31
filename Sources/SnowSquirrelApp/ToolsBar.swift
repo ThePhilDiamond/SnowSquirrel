@@ -14,8 +14,8 @@ struct ToolsBar: View {
     var body: some View {
         // seven tools fit the panel's width with their names when each is as narrow as its name allows
         HStack(spacing: labels ? 1 : 6) {
-            // the order: This Mac, Power, Network, Cleaner. The left three mostly give information (Network has an action,
-            // its test, but what it gives is information), and Cleaner, which changes things, comes last. Cleaner is a
+            // the order: Diagnostics, Programs, Network, Cleaner. The left three mostly give information (each has an action,
+            // a check or a test, but what it gives is information), and Cleaner, which changes things, comes last. Cleaner is a
             // different kind of tool, but no line sets it apart, since the order already makes that clear.
             // the hardware checks on one page, its icon the Mac itself, line drawn as a laptop or a desktop: the chip and
             // memory symbols have their own meanings in the panel, and a drive icon suits Cleaner better
@@ -25,7 +25,7 @@ struct ToolsBar: View {
                 closeAll()
                 tools.hardware = open
             }
-            ToolButton(symbol: "wind", name: "Programs", tip: "Check for programs running slowly or left behind", labels: labels, on: tools.programs) {
+            ToolButton(symbol: "wind", name: "Programs", tip: Units.all.contains { $0 is any ProgramsUnit } ? "Check for programs running slowly or left behind" : "Check for programs running slowly", labels: labels, on: tools.programs) {
                 let open = !tools.programs
                 closeAll()
                 tools.programs = open
@@ -322,7 +322,7 @@ struct ToolButton: View {
             .frame(minWidth: labels ? 44 : 30)
             // room each side of the name, so an open tool's highlight doesn't sit tight on it; the names keep their size,
             // rather than shrinking to make the room
-            .padding(.horizontal, labels ? 5 : 2)
+            .padding(.horizontal, labels ? 4 : 2)
             .padding(.vertical, labels ? 5 : 6)
             // the open tool in white on the deep blue, 7.4:1 (see Ink.fill), where blue on a pale blue measured 3:1 to 4.4:1
             .background(RoundedRectangle(cornerRadius: 7).fill(on ? Ink.fill : hovering ? Color.primary.opacity(0.07) : .clear))
