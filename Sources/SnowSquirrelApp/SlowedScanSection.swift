@@ -26,7 +26,7 @@ struct SlowedScanSection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(headline).font(.callout)
+                    Text(SlowedScan.headline(found)).font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(found == nil ? SlowedScan.before : checkedWords + (found?.isEmpty == true ? " " + SlowedScan.noneDetail : ""))
                         .font(.caption).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
@@ -58,15 +58,9 @@ struct SlowedScanSection: View {
         .padding(.vertical, 2)
     }
 
-    private var yours: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS && !$0.ownPage } }
-    private var ownPages: [SlowedScan.Found] { (found ?? []).filter { !$0.macOS && $0.ownPage } }
-    private var theirs: [SlowedScan.Found] { (found ?? []).filter { $0.macOS } }
-
-    private var headline: String {
-        guard let found else { return "Check for slowed programs" }
-        if found.isEmpty { return SlowedScan.none }
-        return yours.isEmpty ? SlowedScan.onlyMacOS : "Check for slowed programs"
-    }
+    private var yours: [SlowedScan.Found] { SlowedScan.parts(found ?? []).yours }
+    private var ownPages: [SlowedScan.Found] { SlowedScan.parts(found ?? []).pages }
+    private var theirs: [SlowedScan.Found] { SlowedScan.parts(found ?? []).macOS }
 
     private func fold(_ words: String, what: String, showing: Binding<Bool>) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -85,8 +79,8 @@ struct SlowedScanSection: View {
                 Image(systemName: "gauge.with.dots.needle.33percent").frame(width: 18).accessibilityHidden(true)
                 Text(title).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button(members.count == 1 ? "Undo" : "Undo all") { members.forEach(undo) }.controlSize(.small).panelButton().fixedSize()
-                    .accessibilityLabel("Undo, \(name)")
+                Button(members.count == 1 ? "Undo" : "Undo all") { undo(name, members) }.controlSize(.small).panelButton().fixedSize()
+                    .accessibilityLabel(members.count == 1 ? "Undo, \(name)" : "Undo all, \(name)")
             }
             if let why = members.compactMap({ failed[$0.pid] }).first {
                 Text(why).font(.caption).foregroundStyle(Ink.warnText).fixedSize(horizontal: false, vertical: true).padding(.leading, 26)
@@ -118,17 +112,20 @@ struct SlowedScanSection: View {
         say(list.isEmpty ? SlowedScan.none : "\(list.count) \(list.count == 1 ? "program is" : "programs are") running slowed by something: " + list.map(\.name).joined(separator: ", "))
     }
 
-    private func undo(_ f: SlowedScan.Found) {
-        switch watcher.undoSlowedBySomething(f) {
-        case .failed(let why):
-            failed[f.pid] = "That did not work: \(why)."
-            say("That did not work for \(f.name): \(why).")
-        case .gone:
-            found?.removeAll { $0.pid == f.pid }       // it had ended, or another program has its number
-            say("\(f.name) had already ended, so nothing changed.")
-        case .done:
-            found?.removeAll { $0.pid == f.pid }
-            say("\(f.name) is back to full speed.")
+    /// Every process on a line, one result said for the line.
+    private func undo(_ name: String, _ members: [SlowedScan.Found]) {
+        var whys: [String] = []
+        for f in members {
+            failed[f.pid] = nil
+            switch watcher.undoSlowedBySomething(f) {
+            case .failed(let why): whys.append(why)
+                failed[f.pid] = why
+            case .gone, .done: found?.removeAll { $0.pid == f.pid }       // done, or it had ended
+            }
         }
+        guard let why = whys.first else { return say(SlowedScan.undone(name, members.count)) }
+        let words = SlowedScan.undoFailed(whys.count, of: members.count, why: why)
+        for f in members where failed[f.pid] != nil { failed[f.pid] = words }
+        say("\(name): \(words)")
     }
 }

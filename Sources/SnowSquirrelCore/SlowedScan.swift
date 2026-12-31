@@ -46,12 +46,38 @@ public enum SlowedScan {
         return order.map { ($0, by[$0] ?? []) }.sorted { $0.members.count > $1.members.count }
     }
 
+    /// The three parts of the list: your programs (always shown), apps' background pages, and parts of macOS (both folded).
+    public static func parts(_ found: [Found]) -> (yours: [Found], pages: [Found], macOS: [Found]) {
+        (found.filter { !$0.macOS && !$0.ownPage }, found.filter { !$0.macOS && $0.ownPage }, found.filter { $0.macOS })
+    }
+
+    /// The words over the list: what was found, without calling a folded part something it isn't.
+    public static func headline(_ found: [Found]?) -> String {
+        let ask = "Check for slowed programs"
+        guard let found else { return ask }
+        if found.isEmpty { return none }
+        let p = parts(found)
+        if !p.yours.isEmpty { return ask }
+        if p.pages.isEmpty { return onlyMacOS }
+        return p.macOS.isEmpty ? onlyPages : onlyPagesAndMacOS
+    }
+    public static let onlyPages = "Only apps\u{2019} background pages are running slowed"
+    public static let onlyPagesAndMacOS = "Only background pages and parts of macOS are running slowed"
+
+    /// What is said after Undo on a line of `total` processes, `failed` of which would not go back.
+    public static func undoFailed(_ failed: Int, of total: Int, why: String) -> String {
+        total == 1 ? "That did not work: \(why)." : "\(failed) of \(total) did not go back to full speed: \(why)."
+    }
+    public static func undone(_ name: String, _ total: Int) -> String {
+        total == 1 ? "\(name) is back to full speed." : "\(name): \(total) processes are back to full speed."
+    }
+
     public static func groupTitle(_ name: String, _ n: Int) -> String {
         n == 1 ? "\(name) is running slowed by something" : "\(name): \(n) processes are running slowed by something"
     }
     public static func ownPagesLine(_ n: Int) -> String {
-        n == 1 ? "1 background page is slowed, which its app does itself while it is out of sight"
-               : "\(n) background pages are slowed, which their apps do themselves while they are out of sight"
+        n == 1 ? "1 background page is slowed, which its app usually does itself while it is out of sight"
+               : "\(n) background pages are slowed, which their apps usually do themselves while they are out of sight"
     }
     public static func pages(_ n: Int) -> String { n == 1 ? "1 page" : "\(n) pages" }
 
@@ -80,7 +106,7 @@ public enum SlowedScan {
 
     /// The headline of one program's line in the panel, and the words under it.
     public static func title(_ f: Found) -> String { "\(f.name) is running slowed by something" }
-    public static let detail = "Snow Squirrel has no record of slowing it. Another app, macOS, or a command could have. Some programs are meant to run this way. Undo sets just this one back to full speed."
+    public static let detail = "Snow Squirrel has no record of slowing it. Another app, macOS, or a command could have. Some programs are meant to run this way. Undo sets back only what is on that line."
     /// The words for the check's result when no program was found, and under the button before and after it.
     public static let before = "Looks for programs running slowly that Snow Squirrel did not slow. Changes nothing until you press Undo."
     public static let none = "No programs are running slowed that Snow Squirrel does not know about"
